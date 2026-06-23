@@ -1,0 +1,2169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>PSW 管理后台</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0d1117;--bg2:#161b22;--bg3:#21262d;--bg4:#2d333b;
+  --border:#30363d;--border-h:#484f58;
+  --t1:#e6edf3;--t2:#8b949e;--t3:#6e7681;
+  --accent:#58a6ff;--accent2:#3fb950;--accent3:#d2a8ff;
+  --danger:#f85149;--warn:#d29922;--success:#3fb950;
+  --r:8px;--shadow:0 8px 24px rgba(0,0,0,.4);
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--t1);min-height:100vh}
+a{color:var(--accent);text-decoration:none}
+
+/* Login */
+.login-page{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#0d1117,#161b22 50%,#1a2332)}
+.login-box{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:40px;width:400px;max-width:90vw;box-shadow:var(--shadow)}
+.login-title{font-size:24px;font-weight:700;text-align:center;margin-bottom:8px;color:var(--t1)}
+.login-sub{font-size:13px;text-align:center;color:var(--t3);margin-bottom:32px}
+
+/* Layout */
+.layout{display:flex;min-height:100vh}
+.sidebar{width:240px;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;height:100vh;z-index:50;overflow-y:auto}
+.sidebar-brand{padding:20px;border-bottom:1px solid var(--border)}
+.sidebar-brand h1{font-size:16px;color:var(--accent);font-weight:600}
+.sidebar-brand small{font-size:12px;color:var(--t3)}
+.sidebar-nav{flex:1;padding:8px 0}
+.nav-label{padding:8px 20px;font-size:11px;color:var(--t3);text-transform:uppercase;letter-spacing:1px;font-weight:600}
+.nav-link{display:block;padding:10px 20px;color:var(--t2);font-size:14px;cursor:pointer;border-left:3px solid transparent;transition:all .15s}
+.nav-link:hover{background:var(--bg3);color:var(--t1)}
+.nav-link.active{background:var(--bg3);color:var(--accent);border-left-color:var(--accent)}
+.sidebar-user{padding:16px 20px;border-top:1px solid var(--border)}
+.sidebar-user .uname{font-size:13px;font-weight:500;color:var(--t1)}
+.sidebar-user .urole{font-size:12px;margin-top:2px}
+.role-admin{color:var(--warn)}
+.role-user{color:var(--t3)}
+.sidebar-user .logout{display:block;margin-top:12px;font-size:13px;color:var(--danger);cursor:pointer;background:none;border:none;text-align:left;padding:0}
+.sidebar-user .logout:hover{text-decoration:underline}
+.main{margin-left:240px;flex:1;padding:28px 32px;min-height:100vh}
+
+/* Common */
+.page-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.page-hd h1{font-size:22px;font-weight:600}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:20px;margin-bottom:20px}
+.card-title{font-size:15px;font-weight:600;margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:16px}
+.tab{padding:10px 18px;font-size:13px;cursor:pointer;color:var(--t2);border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .15s}
+.tab:hover{color:var(--t1)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:500}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;border:none;transition:all .15s}
+.btn-p{background:var(--accent);color:#fff}.btn-p:hover{opacity:.85}
+.btn-s{background:var(--bg3);color:var(--t1);border:1px solid var(--border)}.btn-s:hover{border-color:var(--border-h)}
+.btn-d{background:transparent;color:var(--danger);border:1px solid var(--danger)}.btn-d:hover{background:var(--danger);color:#fff}
+.btn-w{background:var(--bg3);color:var(--t1);border:1px solid var(--border-h)}
+.btn-sm{padding:5px 10px;font-size:12px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.back-link{font-size:13px;color:var(--t2);cursor:pointer;margin-bottom:16px;display:inline-block}.back-link:hover{color:var(--accent)}
+.breadcrumb{display:flex;align-items:center;gap:0;flex-wrap:wrap;margin-bottom:12px;font-size:13px;min-height:22px}
+.breadcrumb .bc-item{color:var(--t3);cursor:pointer;padding:2px 0;transition:color .15s}
+.breadcrumb .bc-item:hover{color:var(--accent)}
+.breadcrumb .bc-item.current{color:var(--t1);cursor:default;font-weight:500}
+.breadcrumb .bc-sep{color:var(--t3);margin:0 8px;font-size:11px;user-select:none}
+
+/* Form */
+.fg{margin-bottom:16px}
+.fg label{display:block;font-size:13px;color:var(--t2);margin-bottom:6px;font-weight:500}
+.fg input,.fg select,.fg textarea{width:100%;padding:9px 12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--t1);font-size:14px;transition:border-color .15s}
+.fg input:focus,.fg select:focus,.fg textarea:focus{outline:none;border-color:var(--accent)}
+.fg textarea{resize:vertical;min-height:80px}
+.fg .check-row{display:flex;align-items:center;gap:8px}
+.fg .check-row input[type=checkbox]{width:auto}
+.err-msg{background:rgba(248,81,73,.12);color:var(--danger);padding:10px 14px;border-radius:6px;margin-bottom:16px;font-size:13px}
+.ok-msg{background:rgba(63,185,80,.12);color:var(--success);padding:10px 14px;border-radius:6px;margin-bottom:16px;font-size:13px}
+
+/* Table */
+.tbl{width:100%;border-collapse:collapse}
+.tbl th,.tbl td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--border);font-size:13px}
+.tbl th{color:var(--t3);font-weight:600;font-size:11px;text-transform:uppercase;background:var(--bg3)}
+.tbl tr:hover td{background:var(--bg3)}
+
+/* Badge */
+.badge{display:inline-block;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600}
+.badge-green{background:rgba(63,185,80,.15);color:var(--success)}
+.badge-blue{background:rgba(88,166,255,.15);color:var(--accent)}
+.badge-gold{background:rgba(210,153,34,.15);color:var(--warn)}
+.badge-red{background:rgba(248,81,73,.15);color:var(--danger)}
+.badge-gray{background:var(--bg3);color:var(--t2)}
+.m-tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;font-family:monospace}
+.m-get{background:rgba(88,166,255,.15);color:var(--accent)}
+.m-post{background:rgba(63,185,80,.15);color:var(--success)}
+.m-put{background:rgba(210,153,34,.15);color:var(--warn)}
+.m-del{background:rgba(248,81,73,.15);color:var(--danger)}
+.m-pat{background:rgba(210,168,255,.15);color:var(--accent3)}
+
+/* Detail grid */
+.dg{display:grid;grid-template-columns:120px 1fr;gap:10px 16px;margin-bottom:20px}
+.dg .dl{color:var(--t3);font-size:13px;font-weight:500;line-height:1.8}
+.dg .dv{font-size:13px;line-height:1.8;word-break:break-all}
+
+/* Modal */
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:200;padding:20px}
+.modal-box{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);width:100%;max-width:520px;max-height:90vh;overflow-y:auto}
+.modal-hd{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--border)}
+.modal-hd h3{font-size:16px;font-weight:600}
+.modal-hd .close{background:none;border:none;color:var(--t2);font-size:20px;cursor:pointer;line-height:1}.modal-hd .close:hover{color:var(--danger)}
+.modal-bd{padding:20px}
+.sys-editor,.sys-viewer{width:100%;box-sizing:border-box}
+.sys-editor textarea{width:100%;box-sizing:border-box;display:block;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px 12px;color:var(--t1);font-size:12px;line-height:1.55;resize:vertical;min-height:380px}
+.sys-viewer .jv-container.boxed{width:100%;max-width:100%}
+.modal-ft{display:flex;justify-content:flex-end;gap:10px;padding:16px 20px;border-top:1px solid var(--border)}
+
+/* Toast */
+.toast-wrap{position:fixed;top:20px;right:20px;z-index:300;display:flex;flex-direction:column;gap:8px}
+.toast{padding:12px 20px;border-radius:6px;font-size:13px;box-shadow:var(--shadow);animation:slideR .3s ease;color:#fff}
+.toast-ok{background:var(--success)}.toast-err{background:var(--danger)}.toast-warn{background:var(--warn)}.toast-info{background:var(--accent)}
+@keyframes slideR{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+
+/* Empty & Loading */
+.empty{text-align:center;padding:48px 20px;color:var(--t3);font-size:14px}
+.loading{text-align:center;padding:48px;color:var(--t3)}
+
+/* Info items */
+.info-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:20px}
+.info-box{background:var(--bg3);padding:14px;border-radius:6px;border:1px solid var(--border)}
+.info-box .il{font-size:11px;color:var(--t3);margin-bottom:4px;text-transform:uppercase}
+.info-box .iv{font-size:14px;font-weight:500}
+
+pre.json-out{background:var(--bg3);padding:16px;border-radius:6px;overflow-x:auto;font-size:12px;font-family:'JetBrains Mono',monospace;border:1px solid var(--border);margin-top:12px;white-space:pre-wrap;word-break:break-all}
+
+@media(max-width:768px){.sidebar{display:none}.main{margin-left:0}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="toast-wrap"><div v-for="t in toasts" :key="t.id" :class="'toast toast-'+t.type">{{t.msg}}</div></div>
+  <router-view></router-view>
+</div>
+<script type="importmap">
+{
+  "imports": {
+    "vue": "./vendor/vue.esm-browser.js",
+    "vue-router": "./vendor/vue-router.esm-browser.js",
+    "vue3-json-viewer": "./vendor/vue3-json-viewer/index.mjs",
+    "@vue/devtools-api": "./vendor/@vue/devtools-api.mjs"
+  }
+}
+</script>
+<link rel="stylesheet" href="vendor/vue3-json-viewer.css">
+<script type="module">
+import { createApp, defineComponent, ref, reactive, computed, onMounted, watch, provide, inject, nextTick } from 'vue';
+import { createRouter, createWebHashHistory, useRoute, useRouter } from 'vue-router';
+import { JsonViewer } from 'vue3-json-viewer';
+
+// ========== Config ==========
+const API_BASE=window.API_BASE||'';
+const TYPES={0:'Markdown文档型',1:'Memory记忆型'};
+
+// ========== API ==========
+function getToken(){return localStorage.getItem('psw_token')}
+function getUser(){try{return JSON.parse(localStorage.getItem('psw_user')||'null')}catch{return null}}
+function setAuth(token,user){localStorage.setItem('psw_token',token);localStorage.setItem('psw_user',JSON.stringify(user))}
+function clearAuth(){localStorage.removeItem('psw_token');localStorage.removeItem('psw_user')}
+
+async function api(method,path,body){
+  const h={};const t=getToken();if(t)h['Authorization']='Bearer '+t;
+  const opt={method,headers:h};
+  if(body&&method!=='GET'){h['Content-Type']='application/json';opt.body=JSON.stringify(body)}
+  const res=await fetch(API_BASE+'/api/v1'+path,opt);
+  if(res.status===204)return null;
+  if(res.status===401){clearAuth();location.hash='#/login';throw new Error('未授权')}
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok){const msg=data.error?.message||data.detail||('请求失败 '+res.status);throw new Error(msg)}
+  return data;
+}
+const A={get:p=>api('GET',p),post:(p,b)=>api('POST',p,b),put:(p,b)=>api('PUT',p,b),del:p=>api('DELETE',p)};
+
+// ========== Toast ==========
+const toasts=ref([]);
+function toast(type,msg){const id=Date.now();toasts.value.push({id,type,msg});setTimeout(()=>{toasts.value=toasts.value.filter(t=>t.id!==id)},3500)}
+
+// ========== Auth ==========
+const currentUser=reactive({data:getUser(),token:getToken()});
+const isLoggedIn=computed(()=>!!currentUser.token);
+const isSuperuser=computed(()=>currentUser.data?.is_superuser===true);
+function setUser(u){currentUser.data=u;if(u)localStorage.setItem('psw_user',JSON.stringify(u));else localStorage.removeItem('psw_user')}
+async function refreshUserFromServer(){
+  if(!currentUser.token)return;
+  try{const me=await A.get('/auth/me');setUser(me)}catch{}
+}
+
+// ========== App Component ==========
+const AppComponent={
+  setup(){provide('toasts',toasts);return{toasts}}
+};
+
+// ========== Login Page ==========
+const LoginPage={
+  template:`
+<div class="login-page">
+  <div class="login-box">
+    <div class="login-title">PSW 管理后台</div>
+    <div class="login-sub">Power Strip Wheels 管理系统</div>
+    <div v-if="err" class="err-msg">{{err}}</div>
+    <form @submit.prevent="doLogin">
+      <div class="fg"><label>账号</label><input v-model="form.account" placeholder="请输入账号" required></div>
+      <div class="fg"><label>密码</label><input v-model="form.password" type="password" placeholder="请输入密码" required></div>
+      <button class="btn btn-p" style="width:100%;justify-content:center" type="submit" :disabled="loading">{{loading?'登录中...':'登 录'}}</button>
+    </form>
+  </div>
+</div>`,
+  setup(){
+    const form=reactive({account:'',password:''});
+    const err=ref('');const loading=ref(false);const router=useRouter();
+    const doLogin=async()=>{
+      err.value='';loading.value=true;
+      try{
+        const d=await A.post('/auth/login',{account:form.account,password:form.password});
+        currentUser.token=d.access_token;
+        localStorage.setItem('psw_token',d.access_token);
+        const me=d.user || await A.get('/auth/me');
+        setUser(me);
+        if(me.must_change_password){router.push('/change-password')}
+        else{router.push('/')}
+      }catch(e){err.value=e.message}
+      finally{loading.value=false}
+    };
+    return{form,err,loading,doLogin}
+  }
+};
+
+// ========== Change Password Page ==========
+const ChangePasswordPage={
+  template:`
+<div class="login-page">
+  <div class="login-box">
+    <div class="login-title">修改密码</div>
+    <div class="login-sub">首次登录需要修改初始密码</div>
+    <div v-if="err" class="err-msg">{{err}}</div>
+    <div v-if="ok" class="ok-msg">{{ok}}</div>
+    <form @submit.prevent="doChange">
+      <div class="fg"><label>旧密码</label><input v-model="form.old_password" type="password" required></div>
+      <div class="fg"><label>新密码（8-64位）</label><input v-model="form.new_password" type="password" required></div>
+      <div class="fg"><label>确认新密码</label><input v-model="confirm" type="password" required></div>
+      <button class="btn btn-p" style="width:100%;justify-content:center" type="submit" :disabled="loading">{{loading?'提交中...':'确认修改'}}</button>
+    </form>
+  </div>
+</div>`,
+  setup(){
+    const form=reactive({old_password:'',new_password:''});
+    const confirm=ref('');const err=ref('');const ok=ref('');const loading=ref(false);const router=useRouter();
+    const doChange=async()=>{
+      err.value='';ok.value='';
+      if(form.new_password!==confirm.value){err.value='两次输入的密码不一致';return}
+      if(form.new_password.length<8){err.value='新密码至少8位';return}
+      loading.value=true;
+      try{
+        await A.post('/auth/change-password',form);
+        ok.value='密码修改成功，正在跳转...';
+        const me=await A.get('/auth/me');setUser(me);
+        setTimeout(()=>router.push('/'),1200);
+      }catch(e){err.value=e.message}
+      finally{loading.value=false}
+    };
+    return{form,confirm,err,ok,loading,doChange}
+  }
+};
+
+// ========== Main Layout ==========
+const MainLayout={
+  template:`
+<div class="layout">
+  <div class="sidebar">
+    <div class="sidebar-brand"><h1>PSW Admin</h1><small>管理后台</small></div>
+    <div class="sidebar-nav">
+      <div class="nav-label">导航</div>
+      <a class="nav-link" :class="{active:$route.path==='/'}" @click="$router.push('/')">项目管理</a>
+      <a class="nav-link" :class="{active:$route.path && $route.path.startsWith('/files')}" @click="$router.push('/files')">MD文件管理</a>
+      <template v-if="isSuperuser">
+        <div class="nav-label">系统</div>
+        <a class="nav-link" :class="{active:$route.path && $route.path.startsWith('/llm-admin')}" @click="$router.push('/llm-admin')">LLM管理</a>
+        <a class="nav-link" :class="{active:$route.path && $route.path.startsWith('/keywords-admin')}" @click="$router.push('/keywords-admin')">关键词管理</a>
+        <a class="nav-link" :class="{active:$route.path==='/users'}" @click="$router.push('/users')">用户管理</a>
+      </template>
+    </div>
+    <div class="sidebar-user">
+      <div class="uname">{{currentUser.data?.account||'-'}}</div>
+      <div :class="isSuperuser?'urole role-admin':'urole role-user'">{{isSuperuser?'超级管理员':'普通用户'}}</div>
+      <button class="logout" @click="doLogout">退出登录</button>
+    </div>
+  </div>
+  <div class="main">
+    <div class="breadcrumb" v-if="bc.length">
+      <template v-for="(item,i) in bc" :key="i">
+        <span v-if="i>0" class="bc-sep">/</span>
+        <span v-if="item.path" class="bc-item" @click="item.path&&$router.push(item.path)">{{item.label}}</span>
+        <span v-else class="bc-item current">{{item.label}}</span>
+      </template>
+    </div>
+    <router-view></router-view>
+  </div>
+</div>`,
+  setup(){
+    const router=useRouter();
+    const bc=ref([{label:'项目列表',path:'/'}]);
+    provide('bc',bc);
+    const doLogout=async()=>{try{await A.post('/auth/logout')}catch{}clearAuth();currentUser.token=null;currentUser.data=null;router.push('/login')};
+    return{currentUser,isSuperuser,doLogout,bc}
+  }
+};
+
+// ========== Project List ==========
+const ProjectList={
+  template:`
+<div>
+  <div class="page-hd"><h1>项目管理</h1><button class="btn btn-p" @click="openCreate">创建项目</button></div>
+  <div v-if="errMsg" class="err-msg">{{errMsg}}</div>
+  <div class="card">
+    <div v-if="loading" class="loading">加载中...</div>
+    <table v-else-if="list.length" class="tbl">
+      <thead><tr><th>项目名称</th><th>中文名</th><th>描述</th><th>公开</th><th>隶属用户</th><th>创建时间</th><th>操作</th></tr></thead>
+      <tbody>
+        <tr v-for="p in list" :key="p.id">
+          <td><strong>{{p.name}}</strong></td>
+          <td>{{p.name_cn||'-'}}</td>
+          <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{p.description||'-'}}</td>
+          <td>{{p.is_public?'是':'否'}}</td>
+          <td><span v-if="ownerMap[p.owner_id]" class="badge badge-blue">{{ownerMap[p.owner_id]}}#{{p.owner_id}}</span><span v-else style="color:var(--t3)">#{{p.owner_id}}</span></td>
+          <td>{{fmt(p.created_at)}}</td>
+          <td><div style="display:flex;gap:4px">
+            <button class="btn btn-s btn-sm" @click="$router.push('/project/'+p.id)">查看</button>
+            <button v-if="canEdit(p)" class="btn btn-s btn-sm" @click="openEdit(p)">修改</button>
+          </div></td>
+        </tr>
+      </tbody>
+    </table>
+    <div v-else class="empty">暂无项目，点击右上角创建</div>
+  </div>
+  <!-- Create Modal -->
+  <div v-if="showCreate" class="modal-mask" @click.self="showCreate=false">
+    <div class="modal-box">
+      <div class="modal-hd"><h3>创建项目</h3><button class="close" @click="showCreate=false">&times;</button></div>
+      <div class="modal-bd">
+        <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
+        <div class="fg"><label>项目英文名 *</label><input v-model="fm.name" placeholder="英文、数字、下划线" required></div>
+        <div class="fg"><label>项目中文名</label><input v-model="fm.name_cn" placeholder="展示用中文名"></div>
+        <div class="fg"><label>描述</label><textarea v-model="fm.description"></textarea></div>
+        <div class="fg"><div class="check-row"><input type="checkbox" v-model="fm.is_public"><label style="margin:0">公开项目（所有登录用户可见）</label></div></div>
+      </div>
+      <div class="modal-ft"><button class="btn btn-s" @click="showCreate=false">取消</button><button class="btn btn-p" @click="doCreate" :disabled="saving">{{saving?'创建中...':'创建'}}</button></div>
+    </div>
+  </div>
+
+  <!-- Edit Modal -->
+  <div v-if="showEdit" class="modal-mask" @click.self="showEdit=false">
+    <div class="modal-box">
+      <div class="modal-hd"><h3>修改项目 #{{editTarget.id}}</h3><button class="close" @click="showEdit=false">&times;</button></div>
+      <div class="modal-bd">
+        <div v-if="editErr" class="err-msg">{{editErr}}</div>
+        <div class="fg"><label>项目英文名 *</label><input v-model="ef.name" :disabled="!isSuperuser" placeholder="英文、数字、下划线" required></div>
+        <div class="fg"><label>项目中文名</label><input v-model="ef.name_cn" placeholder="展示用中文名"></div>
+        <div class="fg"><label>描述</label><textarea v-model="ef.description"></textarea></div>
+        <div class="fg"><div class="check-row"><input type="checkbox" v-model="ef.is_public"><label style="margin:0">公开项目（所有登录用户可见）</label></div></div>
+        <div v-if="!isSuperuser" style="font-size:12px;color:var(--t3);margin-top:-8px">普通 owner 仅能修改中文名/描述/公开性；英文名仅超管可改</div>
+      </div>
+      <div class="modal-ft"><button class="btn btn-s" @click="showEdit=false">取消</button><button class="btn btn-p" @click="doEdit" :disabled="editing">{{editing?'保存中...':'保存'}}</button></div>
+    </div>
+  </div>
+</div>`,
+  setup(){
+    const list=ref([]);const loading=ref(true);const errMsg=ref('');
+    const showCreate=ref(false);const fm=reactive({name:'',name_cn:'',description:'',is_public:false});
+    const fmErr=ref('');const saving=ref(false);
+    const showEdit=ref(false);const editTarget=ref(null);
+    const ef=reactive({name:'',name_cn:'',description:'',is_public:false});
+    const editErr=ref('');const editing=ref(false);
+    const ownerMap=reactive({});
+    const myId=computed(()=>currentUser.data?.id||null);
+    const fmt=d=>d?new Date(d).toLocaleDateString():'-';
+    const bc=inject('bc');
+    const load=async()=>{
+      loading.value=true;
+      try{
+        list.value=await A.get('/projects');
+        if(isSuperuser.value){
+          try{const users=await A.get('/admin/users');users.forEach(u=>{if(u.username)ownerMap[u.id]=u.username;else if(u.account)ownerMap[u.id]=u.account})}
+          catch{}
+        }
+      }catch(e){errMsg.value=e.message}finally{loading.value=false}
+    };
+    bc.value=[{label:'项目列表'}];
+    const openCreate=()=>{Object.assign(fm,{name:'',name_cn:'',description:'',is_public:false});fmErr.value='';showCreate.value=true};
+    const doCreate=async()=>{fmErr.value='';saving.value=true;try{await A.post('/projects',fm);showCreate.value=false;toast('ok','项目创建成功');await load()}catch(e){fmErr.value=e.message}finally{saving.value=false}};
+    const canEdit=p=>isSuperuser.value||(myId.value!=null&&p.owner_id===myId.value);
+    const openEdit=p=>{
+      editTarget.value=p;
+      Object.assign(ef,{name:p.name,name_cn:p.name_cn||'',description:p.description||'',is_public:!!p.is_public});
+      editErr.value='';showEdit.value=true;
+    };
+    const doEdit=async()=>{
+      if(!editTarget.value)return;
+      editErr.value='';editing.value=true;
+      try{
+        const body={name_cn:ef.name_cn||null,description:ef.description||null,is_public:!!ef.is_public};
+        if(isSuperuser.value)body.name=ef.name.trim();
+        await A.put('/projects/'+editTarget.value.id,body);
+        showEdit.value=false;toast('ok','项目已更新');
+        await load();
+      }catch(e){editErr.value=e.message}
+      finally{editing.value=false}
+    };
+    onMounted(load);
+    return{list,loading,errMsg,showCreate,fm,fmErr,saving,
+      showEdit,editTarget,ef,editErr,editing,
+      ownerMap,isSuperuser,canEdit,openCreate,doCreate,openEdit,doEdit,fmt}
+  }
+};
+
+// ========== Project Detail ==========
+const ProjectDetail={
+  template:`
+<div>
+  <span class="back-link" @click="$router.push('/')">&larr; 返回项目列表</span>
+  <div v-if="loading" class="loading">加载中...</div>
+  <template v-else-if="proj">
+    <div class="page-hd"><h1>{{proj.name}}</h1></div>
+    <div class="info-grid">
+      <div class="info-box"><div class="il">ID</div><div class="iv">#{{proj.id}}</div></div>
+      <div class="info-box"><div class="il">中文名</div><div class="iv">{{proj.name_cn||'-'}}</div></div>
+      <div class="info-box"><div class="il">公开</div><div class="iv">{{proj.is_public?'是':'否'}}</div></div>
+      <div class="info-box"><div class="il">创建时间</div><div class="iv">{{fmt(proj.created_at)}}</div></div>
+    </div>
+    <div v-if="proj.description" class="card" style="margin-bottom:20px">{{proj.description}}</div>
+
+    <div class="page-hd" style="margin-top:12px"><h1 style="font-size:17px">服务列表</h1><button class="btn btn-p" @click="openCreateSvc">添加服务</button></div>
+    <div class="card">
+      <table v-if="svcs.length" class="tbl">
+        <thead><tr><th>名称</th><th>类型</th><th>描述</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr v-for="s in svcs" :key="s.id">
+            <td><strong>{{s.name}}</strong></td>
+            <td><span class="badge badge-blue">{{TYPES[s.service_type]||'未知'}}</span></td>
+            <td>{{s.description||'-'}}</td>
+            <td><button class="btn btn-s btn-sm" @click="$router.push('/service/'+s.id)">查看</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-else class="empty">暂无服务</div>
+    </div>
+
+    <div class="page-hd" style="margin-top:24px"><h1 style="font-size:17px">成员列表</h1></div>
+    <div class="card">
+      <table v-if="members.length" class="tbl">
+        <thead><tr><th>用户ID</th><th>角色</th><th>加入时间</th></tr></thead>
+        <tbody>
+          <tr v-for="m in members" :key="m.id">
+            <td>{{m.user_id}}</td>
+            <td><span :class="m.role==='owner'?'badge badge-gold':'badge badge-gray'">{{m.role}}</span></td>
+            <td>{{fmt(m.created_at)}}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-else class="empty">暂无成员</div>
+    </div>
+  </template>
+
+  <!-- Create Service Modal -->
+  <div v-if="showCSvc" class="modal-mask" @click.self="showCSvc=false">
+    <div class="modal-box">
+      <div class="modal-hd"><h3>添加服务</h3><button class="close" @click="showCSvc=false">&times;</button></div>
+      <div class="modal-bd">
+        <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
+        <div class="fg"><label>服务名称 *</label><input v-model="svcFm.name" required></div>
+        <div class="fg"><label>类型</label><select v-model.number="svcFm.service_type"><option :value="0">Markdown文档型</option><option :value="1">Memory记忆型</option></select></div>
+        <div class="fg"><label>描述</label><textarea v-model="svcFm.description"></textarea></div>
+      </div>
+      <div class="modal-ft"><button class="btn btn-s" @click="showCSvc=false">取消</button><button class="btn btn-p" @click="doCreateSvc" :disabled="saving">创建</button></div>
+    </div>
+  </div>
+</div>`,
+  setup(){
+    const route=useRoute();const proj=ref(null);const svcs=ref([]);const members=ref([]);
+    const loading=ref(true);const TYPES_REF=TYPES;
+    const showCSvc=ref(false);const svcFm=reactive({name:'',service_type:0,description:''});
+    const fmErr=ref('');const saving=ref(false);
+    const fmt=d=>d?new Date(d).toLocaleString():'-';
+    const bc=inject('bc');
+    const load=async()=>{
+      loading.value=true;
+      try{
+        const pid=route.params.id;
+        const[p,s,m]=await Promise.all([A.get('/projects/'+pid),A.get('/projects/'+pid+'/services'),A.get('/projects/'+pid+'/members')]);
+        proj.value=p;svcs.value=s;members.value=m;
+        bc.value=[{label:'项目列表',path:'/'},{label:p.name||('项目#'+p.id)}];
+      }catch(e){toast('err',e.message)}
+      finally{loading.value=false}
+    };
+    const openCreateSvc=()=>{Object.assign(svcFm,{name:'',service_type:0,description:''});fmErr.value='';showCSvc.value=true};
+    const doCreateSvc=async()=>{
+      fmErr.value='';saving.value=true;
+      try{await A.post('/projects/'+route.params.id+'/services',svcFm);showCSvc.value=false;toast('ok','服务创建成功');await load()}
+      catch(e){fmErr.value=e.message}finally{saving.value=false}
+    };
+    onMounted(load);watch(()=>route.params.id,load);
+    return{proj,svcs,members,loading,TYPES:TYPES_REF,showCSvc,svcFm,fmErr,saving,openCreateSvc,doCreateSvc,fmt}
+  }
+};
+
+// ========== Service Detail ==========
+const ServiceDetail={
+  template:`
+<div>
+  <span class="back-link" @click="$router.back()">&larr; 返回</span>
+  <div v-if="loading" class="loading">加载中...</div>
+  <template v-else-if="svc">
+    <div class="page-hd"><h1>{{svc.name}}</h1><button class="btn btn-p" @click="openCM">添加清单</button></div>
+    <div class="info-grid">
+      <div class="info-box"><div class="il">ID</div><div class="iv">#{{svc.id}}</div></div>
+      <div class="info-box"><div class="il">类型</div><div class="iv"><span class="badge badge-blue">{{TYPES[svc.service_type]}}</span></div></div>
+      <div class="info-box"><div class="il">项目ID</div><div class="iv">#{{svc.project_id}}</div></div>
+    </div>
+    <div v-if="svc.description" class="card" style="margin-bottom:20px">{{svc.description}}</div>
+
+    <div class="page-hd" style="margin-top:12px"><h1 style="font-size:17px">清单列表</h1></div>
+    <div class="card">
+      <table v-if="manifests.length" class="tbl">
+        <thead><tr><th>名称</th><th>描述</th><th>文件路径</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr v-for="m in manifests" :key="m.id">
+            <td><strong>{{m.name}}</strong></td>
+            <td>{{m.description||'-'}}</td>
+            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{m.file_path||'-'}}</td>
+            <td style="display:flex;gap:4px">
+              <button class="btn btn-s btn-sm" @click="$router.push('/manifest/'+m.id)">查看</button>
+              <button class="btn btn-d btn-sm" @click="delM=m">删除</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-else class="empty">暂无清单</div>
+    </div>
+  </template>
+
+  <!-- Confirm Delete Manifest Modal -->
+  <div v-if="delM" class="modal-mask" @click.self="delM=null">
+    <div class="modal-box" style="max-width:420px">
+      <div class="modal-hd"><h3>确认删除清单</h3><button class="close" @click="delM=null">&times;</button></div>
+      <div class="modal-bd">
+        <p>确定要删除清单 <strong>{{delM.name}}</strong> 吗？</p>
+        <p style="color:var(--t3);font-size:12px;margin-top:8px">该清单下的所有文档也会被一并删除，此操作不可撤销。</p>
+      </div>
+      <div class="modal-ft"><button class="btn btn-s" @click="delM=null">取消</button><button class="btn btn-d" @click="doDelM" :disabled="delting">{{delting?'删除中...':'删除'}}</button></div>
+    </div>
+  </div>
+
+  <div v-if="showCM" class="modal-mask" @click.self="showCM=false">
+    <div class="modal-box">
+      <div class="modal-hd"><h3>添加清单</h3><button class="close" @click="showCM=false">&times;</button></div>
+      <div class="modal-bd">
+        <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
+        <div class="fg"><label>名称 *</label><input v-model="mf.name" required></div>
+        <div class="fg"><label>描述</label><textarea v-model="mf.description"></textarea></div>
+        <div class="fg"><label>文件路径</label><input v-model="mf.file_path" placeholder="/path/to/file"></div>
+        <div class="fg"><label>内容</label><textarea v-model="mf.content" rows="5"></textarea></div>
+      </div>
+      <div class="modal-ft"><button class="btn btn-s" @click="showCM=false">取消</button><button class="btn btn-p" @click="doCM" :disabled="saving">创建</button></div>
+    </div>
+  </div>
+</div>`,
+  setup(){
+    const route=useRoute();const svc=ref(null);const manifests=ref([]);
+    const loading=ref(true);const TYPES_REF=TYPES;
+    const showCM=ref(false);const mf=reactive({name:'',description:'',file_path:'',content:''});
+    const fmErr=ref('');const saving=ref(false);
+    const delM=ref(null);const delting=ref(false);
+    const bc=inject('bc');
+    const load=async()=>{
+      loading.value=true;
+      try{
+        const[s,m]=await Promise.all([A.get('/services/'+route.params.id),A.get('/services/'+route.params.id+'/manifests')]);
+        svc.value=s;manifests.value=m;
+        let pName='项目#'+s.project_id;
+        try{const pr=await A.get('/projects/'+s.project_id);pName=pr.name||pName}catch{}
+        bc.value=[{label:'项目列表',path:'/'},{label:pName,path:'/project/'+s.project_id},{label:s.name}];
+      }catch(e){toast('err',e.message)}finally{loading.value=false}
+    };
+    const openCM=()=>{Object.assign(mf,{name:'',description:'',file_path:'',content:''});fmErr.value='';showCM.value=true};
+    const doCM=async()=>{
+      fmErr.value='';saving.value=true;
+      try{await A.post('/services/'+route.params.id+'/manifests',mf);showCM.value=false;toast('ok','清单创建成功');await load()}
+      catch(e){fmErr.value=e.message}finally{saving.value=false}
+    };
+    const doDelM=async()=>{
+      delting.value=true;
+      try{
+        await A.del('/manifests/'+delM.value.id);
+        const name=delM.value.name;
+        delM.value=null;
+        toast('ok','清单「'+name+'」已删除');
+        await load();
+      }catch(e){toast('err',e.message);delM.value=null}
+      finally{delting.value=false}
+    };
+    onMounted(load);
+    return{svc,manifests,loading,TYPES:TYPES_REF,showCM,mf,fmErr,saving,delM,delting,openCM,doCM,doDelM}
+  }
+};
+
+// ========== Manifest Detail (lists documents) ==========
+const ManifestDetail={
+  template:`
+<div>
+  <span class="back-link" @click="$router.back()">&larr; 返回</span>
+  <div v-if="loading" class="loading">加载中...</div>
+  <div v-else-if="loadErr" class="card">
+    <div class="card-title" style="color:var(--danger)">加载失败</div>
+    <div class="err-msg">{{loadErr}}</div>
+    <p style="color:var(--t2);font-size:13px;margin-top:8px">该清单可能已被删除，或您没有访问权限。请返回服务页查看最新清单列表。</p>
+    <button class="btn btn-s" style="margin-top:12px" @click="$router.back()">返回上一页</button>
+  </div>
+  <template v-else-if="mani">
+    <div class="page-hd"><h1>{{mani.name}}</h1><button class="btn btn-p" @click="openCD">添加文档</button></div>
+    <div class="info-grid">
+      <div class="info-box"><div class="il">ID</div><div class="iv">#{{mani.id}}</div></div>
+      <div class="info-box"><div class="il">服务ID</div><div class="iv">#{{mani.service_id}}</div></div>
+      <div class="info-box"><div class="il">文件路径</div><div class="iv">{{mani.file_path||'-'}}</div></div>
+    </div>
+    <div v-if="mani.description" class="card" style="margin-bottom:20px">{{mani.description}}</div>
+    <div v-if="mani.content" class="card" style="margin-bottom:20px"><div class="card-title">清单内容</div><pre class="json-out">{{mani.content}}</pre></div>
+
+    <div class="page-hd" style="margin-top:12px"><h1 style="font-size:17px">文档列表</h1></div>
+    <div class="card">
+      <table v-if="docs.length" class="tbl">
+        <thead><tr><th>标题</th><th>Tags</th><th>文件路径</th><th>内容长度</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr v-for="d in docs" :key="d.id">
+            <td><strong>{{d.title||'(无标题)'}}</strong></td>
+            <td>
+              <span v-for="t in (d.tags||[])" :key="t" class="badge badge-blue" style="margin-right:4px">{{t}}</span>
+              <span v-if="!d.tags||!d.tags.length" style="color:var(--t3)">-</span>
+            </td>
+            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{d.file_path||d.source_path||'-'}}</td>
+            <td>{{contentLen(d)}}</td>
+            <td style="display:flex;gap:4px">
+              <button class="btn btn-s btn-sm" @click="$router.push('/document-detail/'+d.id)">详情</button>
+              <button class="btn btn-d btn-sm" @click="delDoc(d)">删除</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-else class="empty">暂无文档，点击右上角添加</div>
+    </div>
+  </template>
+
+  <!-- Confirm Delete Modal -->
+  <div v-if="delTarget" class="modal-mask" @click.self="delTarget=null">
+    <div class="modal-box" style="max-width:400px">
+      <div class="modal-hd"><h3>确认删除</h3><button class="close" @click="delTarget=null">&times;</button></div>
+      <div class="modal-bd"><p>确定要删除文档 <strong>{{delTarget.title||('#'+delTarget.id)}}</strong> 吗？此操作不可撤销。</p></div>
+      <div class="modal-ft"><button class="btn btn-s" @click="delTarget=null">取消</button><button class="btn btn-d" @click="doDelDoc" :disabled="delting">删除</button></div>
+    </div>
+  </div>
+
+  <!-- Create Document Modal -->
+  <div v-if="showCD" class="modal-mask" @click.self="showCD=false">
+    <div class="modal-box" style="max-width:640px">
+      <div class="modal-hd"><h3>添加文档</h3><button class="close" @click="showCD=false">&times;</button></div>
+      <div class="modal-bd">
+        <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
+        <div class="fg">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <label style="margin:0;font-weight:500">内容 (Markdown)</label>
+            <label class="btn btn-s btn-sm" style="cursor:pointer">
+              {{df._fileName||'上传 .md 文件'}}
+              <input type="file" accept=".md,.markdown,.txt" style="display:none" @change="onFilePick">
+            </label>
+          </div>
+          <textarea v-model="df.content" rows="8" placeholder="# 标题&#10;&#10;文档内容..."></textarea>
+          <div v-if="df.content" style="display:flex;justify-content:space-between;font-size:11px;color:var(--t3);margin-top:4px">
+            <span>{{df.content.length}} 字符</span>
+            <span v-if="df._llmStatus==='loading'" style="color:var(--accent)">🤖 LLM 整理中...</span>
+            <span v-else-if="df._llmStatus==='ok'" style="color:var(--success)">✓ LLM 已建议（可修改）</span>
+            <span v-else-if="df._llmStatus==='err'" style="color:var(--warn)">⚠ LLM 失败：{{df._llmError}}</span>
+          </div>
+        </div>
+        <div class="fg"><label>标题</label><input v-model="df.title" maxlength="512" placeholder="文档标题 (LLM 会自动建议)"></div>
+        <div class="fg"><label>Tags</label><input v-model="df.tagsRaw" placeholder="api, doc, spec (英文逗号分隔)"></div>
+        <div class="fg"><label>文件路径</label><input v-model="df.file_path" maxlength="512" placeholder="/notes/example.md"></div>
+        <div class="fg"><label>来源路径 (可选)</label><input v-model="df.source_path" maxlength="1024" placeholder="原始路径 (可选)"></div>
+        <div v-if="df._summary" class="card" style="background:var(--bg3);padding:10px;margin-bottom:12px">
+          <div style="font-size:12px;color:var(--t3);margin-bottom:4px">LLM 摘要：</div>
+          <div style="font-size:13px;line-height:1.5">{{df._summary}}</div>
+        </div>
+      </div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="showCD=false">取消</button>
+        <button class="btn btn-p" @click="doCD" :disabled="saving">{{saving?'创建中...':'创建'}}</button>
+      </div>
+    </div>
+  </div>
+</div>`,
+  setup(){
+    const route=useRoute();const mani=ref(null);const docs=ref([]);
+    const loading=ref(true);const loadErr=ref('');
+    const showCD=ref(false);
+    const df=reactive({title:'',tagsRaw:'',file_path:'',source_path:'',content:'',_fileName:'',_summary:'',_llmStatus:'',_llmError:''});
+    const fmErr=ref('');const saving=ref(false);
+    const delTarget=ref(null);const delting=ref(false);
+    const bc=inject('bc');
+    const contentLen=d=>d.content?d.content.length:0;
+    const load=async()=>{
+      loading.value=true;loadErr.value='';mani.value=null;docs.value=[];
+      try{
+        const m=await A.get('/manifests/'+route.params.id);
+        mani.value=m;
+        const list=await A.get('/manifests/'+route.params.id+'/documents');
+        docs.value=list;
+        let sName='服务#'+m.service_id,pName='项目',pid=null;
+        try{const sv=await A.get('/services/'+m.service_id);sName=sv.name||sName;pid=sv.project_id}catch{}
+        let pLabel=pName,pPath=null;
+        if(pid){try{const pr=await A.get('/projects/'+pid);pLabel=pr.name||pName}catch{};pPath='/project/'+pid}
+        const items=[{label:'项目列表',path:'/'}];
+        if(pPath)items.push({label:pLabel,path:pPath});
+        else items.push({label:pLabel,path:'/'});
+        items.push({label:sName,path:'/service/'+m.service_id});
+        items.push({label:m.name});
+        bc.value=items;
+      }catch(e){loadErr.value=e.message;toast('err',e.message)}finally{loading.value=false}
+    };
+    const onFilePick=async(ev)=>{
+      const f=ev.target.files&&ev.target.files[0];
+      if(!f)return;
+      if(f.size>2*1024*1024){toast('warn','文件超过 2MB, 请使用 file_path 方式管理');return}
+      const text=await f.text();
+      df.content=text;
+      df._fileName=f.name;
+      if(!df.title)df.title=f.name.replace(/\.(md|markdown|txt)$/i,'');
+      if(!df.file_path)df.file_path='/'+f.name;
+      ev.target.value='';
+      toast('ok','已加载文件: '+f.name+' ('+text.length+' 字符)');
+
+      // 自动调 simulate-llm 回填表单（不影响最终创建）
+      df._llmStatus='loading';df._llmError='';
+      try{
+        const r=await A.post('/documents/simulate-llm',{
+          manifest_id:Number(route.params.id),
+          file_name:f.name,
+          content:text,
+        });
+        if(r.title)df.title=r.title;
+        if(r.tags&&r.tags.length)df.tagsRaw=r.tags.join(', ');
+        if(r.file_path)df.file_path=r.file_path;
+        if(r.summary)df._summary=r.summary;
+        df._llmStatus='ok';
+        toast('info','LLM 已建议标题/Tags/路径，可继续修改');
+      }catch(e){
+        df._llmStatus='err';
+        df._llmError=e.message||'调用失败';
+        // 不阻断主流程，用户可手动填写
+      }
+    };
+    const openCD=()=>{
+      Object.assign(df,{title:'',tagsRaw:'',file_path:'',source_path:'',content:'',_fileName:'',_summary:'',_llmStatus:'',_llmError:''});
+      fmErr.value='';showCD.value=true;
+    };
+    const doCD=async()=>{
+      fmErr.value='';saving.value=true;
+      try{
+        const tags=df.tagsRaw.split(',').map(s=>s.trim()).filter(Boolean);
+        const body={title:df.title||null,file_path:df.file_path||null,source_path:df.source_path||null,content:df.content||null};
+        if(tags.length)body.tags=tags;
+        // 注意：这里不会再次触发 LLM（simulate-llm 只在上传 .md 时调过一次）
+        await A.post('/manifests/'+route.params.id+'/documents',body);
+        showCD.value=false;toast('ok','文档创建成功');await load();
+      }catch(e){fmErr.value=e.message}finally{saving.value=false}
+    };
+    const delDoc=d=>{delTarget.value=d};
+    const doDelDoc=async()=>{
+      delting.value=true;
+      try{await A.del('/documents/'+delTarget.value.id);delTarget.value=null;toast('ok','文档已删除');await load()}
+      catch(e){toast('err',e.message)}finally{delting.value=false}
+    };
+    onMounted(load);
+    return{mani,docs,loading,loadErr,showCD,df,fmErr,saving,delTarget,delting,onFilePick,openCD,doCD,delDoc,doDelDoc,contentLen}
+  }
+};
+
+// ========== Document Detail ==========
+const DocumentDetail={
+  template:`
+<div>
+  <span class="back-link" @click="$router.back()">&larr; 返回</span>
+  <div v-if="loading" class="loading">加载中...</div>
+  <template v-else-if="doc">
+    <div class="page-hd"><h1>{{doc.title||'(无标题)'}}</h1>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-s" @click="toggleEdit">{{editing?'取消编辑':'编辑'}}</button>
+        <button class="btn btn-d" @click="delTarget=doc" :disabled="editing">删除</button>
+      </div>
+    </div>
+    <div class="info-grid">
+      <div class="info-box"><div class="il">ID</div><div class="iv">#{{doc.id}}</div></div>
+      <div class="info-box"><div class="il">清单ID</div><div class="iv">#{{doc.manifest_id}}</div></div>
+      <div class="info-box"><div class="il">文件路径</div><div class="iv" style="word-break:break-all">{{doc.file_path||'-'}}</div></div>
+      <div class="info-box"><div class="il">来源路径</div><div class="iv" style="word-break:break-all">{{doc.source_path||'-'}}</div></div>
+      <div class="info-box"><div class="il">Tags</div><div class="iv">
+        <span v-for="t in (doc.tags||[])" :key="t" class="badge badge-blue" style="margin-right:4px">{{t}}</span>
+        <span v-if="!doc.tags||!doc.tags.length" style="color:var(--t3)">-</span>
+      </div></div>
+      <div class="info-box"><div class="il">更新时间</div><div class="iv">{{fmt(doc.updated_at)}}</div></div>
+    </div>
+
+    <div v-if="editing" class="card">
+      <div class="card-title">编辑文档</div>
+      <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
+      <div class="fg"><label>标题</label><input v-model="ef.title" maxlength="512"></div>
+      <div class="fg"><label>Tags</label><input v-model="ef.tagsRaw" placeholder="api, doc"></div>
+      <div class="fg"><label>文件路径</label><input v-model="ef.file_path" maxlength="512"></div>
+      <div class="fg"><label>来源路径</label><input v-model="ef.source_path" maxlength="1024"></div>
+      <div class="fg">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <label style="margin:0">内容</label>
+          <label class="btn btn-s btn-sm" style="cursor:pointer">
+            替换为 .md 文件
+            <input type="file" accept=".md,.markdown,.txt" style="display:none" @change="onFilePick">
+          </label>
+        </div>
+        <textarea v-model="ef.content" rows="14"></textarea>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn btn-s" @click="toggleEdit">取消</button>
+        <button class="btn btn-p" @click="doSave" :disabled="saving">{{saving?'保存中...':'保存'}}</button>
+      </div>
+    </div>
+
+    <div v-else-if="doc.content" class="card">
+      <div class="card-title">内容 ({{doc.content.length}} 字符)</div>
+      <pre class="json-out">{{doc.content}}</pre>
+    </div>
+    <div v-else class="empty">文档无内容</div>
+  </template>
+
+  <div v-if="delTarget" class="modal-mask" @click.self="delTarget=null">
+    <div class="modal-box" style="max-width:400px">
+      <div class="modal-hd"><h3>确认删除</h3><button class="close" @click="delTarget=null">&times;</button></div>
+      <div class="modal-bd"><p>确定要删除文档 <strong>{{delTarget.title||('#'+delTarget.id)}}</strong> 吗？此操作不可撤销。</p></div>
+      <div class="modal-ft"><button class="btn btn-s" @click="delTarget=null">取消</button><button class="btn btn-d" @click="doDel" :disabled="delting">删除</button></div>
+    </div>
+  </div>
+</div>`,
+  setup(){
+    const route=useRoute();const doc=ref(null);const loading=ref(true);
+    const editing=ref(false);const ef=reactive({title:'',tagsRaw:'',file_path:'',source_path:'',content:''});
+    const fmErr=ref('');const saving=ref(false);
+    const delTarget=ref(null);const delting=ref(false);
+    const bc=inject('bc');
+    const fmt=d=>d?new Date(d).toLocaleString():'-';
+    const load=async()=>{
+      loading.value=true;
+      try{
+        const d=await A.get('/documents/'+route.params.id);
+        doc.value=d;
+        let mName='清单#'+d.manifest_id,sId=null,sName='服务',pid=null,pName='项目';
+        try{const mf=await A.get('/manifests/'+d.manifest_id);mName=mf.name||mName;sId=mf.service_id}catch{}
+        if(sId){try{const sv=await A.get('/services/'+sId);sName=sv.name||sName;pid=sv.project_id}catch{}}
+        let pLabel=pName,pPath='/';
+        if(pid){try{const pr=await A.get('/projects/'+pid);pLabel=pr.name||pName}catch{};pPath='/project/'+pid}
+        const items=[{label:'项目列表',path:'/'},{label:pLabel,path:pPath}];
+        if(sId)items.push({label:sName,path:'/service/'+sId});
+        items.push({label:mName,path:'/manifest/'+d.manifest_id});
+        items.push({label:d.title||('#'+d.id)});
+        bc.value=items;
+        syncForm();
+      }catch(e){toast('err',e.message)}finally{loading.value=false}
+    };
+    const syncForm=()=>{
+      if(!doc.value)return;
+      ef.title=doc.value.title||'';
+      ef.tagsRaw=(doc.value.tags||[]).join(', ');
+      ef.file_path=doc.value.file_path||'';
+      ef.source_path=doc.value.source_path||'';
+      ef.content=doc.value.content||'';
+    };
+    const toggleEdit=()=>{if(editing.value)editing.value=false;else{syncForm();editing.value=true}};
+    const onFilePick=async(ev)=>{
+      const f=ev.target.files&&ev.target.files[0];
+      if(!f)return;
+      if(f.size>2*1024*1024){toast('warn','文件超过 2MB');return}
+      ef.content=await f.text();
+      toast('ok','已加载 '+f.name+' ('+ef.content.length+' 字符)');
+      ev.target.value='';
+    };
+    const doSave=async()=>{
+      fmErr.value='';saving.value=true;
+      try{
+        const tags=ef.tagsRaw.split(',').map(s=>s.trim()).filter(Boolean);
+        const body={title:ef.title||null,file_path:ef.file_path||null,source_path:ef.source_path||null,content:ef.content||null,tags:tags};
+        await A.put('/documents/'+route.params.id,body);
+        editing.value=false;
+        toast('ok','文档已保存');
+        await load();
+      }catch(e){fmErr.value=e.message}finally{saving.value=false}
+    };
+    const doDel=async()=>{
+      delting.value=true;
+      try{await A.del('/documents/'+delTarget.value.id);delTarget.value=null;toast('ok','文档已删除');router.back()}
+      catch(e){toast('err',e.message)}finally{delting.value=false}
+    };
+    const router=useRouter();
+    onMounted(load);
+    return{doc,loading,editing,ef,fmErr,saving,delTarget,delting,fmt,toggleEdit,onFilePick,doSave,doDel}
+  }
+};
+
+// ========== File Management ==========
+const FileManagement=defineComponent({
+  components: { JsonViewer: JsonViewer },
+  template:`
+<div>
+  <div class="page-hd">
+    <h1>MD文件管理</h1>
+    <button v-if="scope!=='system' && scope!=='global'" class="btn btn-p" @click="openCreate">新建文件</button>
+  </div>
+
+  <div class="tabs">
+    <div class="tab" :class="{active: scope==='project'}" @click="switchTab('project')">项目文件管理</div>
+    <div class="tab" :class="{active: scope==='shared'}" @click="switchTab('shared')">共享文件管理</div>
+    <div class="tab" :class="{active: scope==='system'}" @click="switchTab('system')">系统文件管理</div>
+    <div v-if="isSuperuser" class="tab" :class="{active: scope==='global'}" @click="switchTab('global')">全局文件管理</div>
+  </div>
+
+  <template v-if="scope!=='system' && scope!=='global'">
+    <div class="card" style="margin-bottom:12px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+        <div class="fg" style="margin:0;flex:1;min-width:200px">
+          <label>文件名/标题（模糊）</label>
+          <input v-model="kwName" @keyup.enter="reload" placeholder="例如 readme">
+        </div>
+        <div class="fg" style="margin:0;flex:1;min-width:200px">
+          <label>文件内容（模糊）</label>
+          <input v-model="kwContent" @keyup.enter="reload" placeholder="例如 API 文档">
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-s" @click="reload">搜索</button>
+          <button class="btn btn-s" @click="clearKw">重置</button>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <!-- 全局文件 (Silverbullet) -->
+  <template v-if="scope==='global'">
+    <div class="card" style="margin-bottom:12px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+        <div class="fg" style="margin:0;flex:1;min-width:200px">
+          <label>路径/名称（模糊）</label>
+          <input v-model="gKw" @keyup.enter="reload" placeholder="例如 notes/">
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-s" @click="pingSb">健康检查</button>
+          <button class="btn btn-s" @click="clearGkw">重置</button>
+          <button class="btn btn-p" @click="openGC">新建文件</button>
+        </div>
+      </div>
+      <div v-if="pingInfo" :class="pingInfo.ok?'ok-msg':'err-msg'" style="margin-top:8px">
+        Silverbullet: {{pingInfo.message}}
+      </div>
+    </div>
+
+    <div class="card">
+      <div v-if="gLoading" class="loading">加载中...</div>
+      <table v-else-if="gFiltered.length" class="tbl">
+        <thead>
+          <tr>
+            <th>文件名</th>
+            <th>路径</th>
+            <th>权限</th>
+            <th>修改时间</th>
+            <th>创建时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="f in gFiltered" :key="f.path">
+            <td><strong>{{f.name||'(无)'}}</strong></td>
+            <td style="word-break:break-all;color:var(--t3);font-size:12px">{{f.path}}</td>
+            <td><span v-if="f.permission" class="badge badge-blue">{{f.permission}}</span><span v-else>-</span></td>
+            <td>{{fmtTs(f.lastModified)}}</td>
+            <td>{{fmtTs(f.created)}}</td>
+            <td style="display:flex;gap:4px">
+              <button class="btn btn-s btn-sm" @click="openGDetail(f)">查看</button>
+              <button class="btn btn-s btn-sm" @click="openGEdit(f)">编辑</button>
+              <button class="btn btn-d btn-sm" @click="gDelTarget=f">删除</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-else class="empty">无文件</div>
+      <div v-if="!gLoading && gFiles.length" style="margin-top:8px;text-align:right;color:var(--t3);font-size:12px">
+        共 {{gFiltered.length}} / {{gFiles.length}} 个文件
+      </div>
+    </div>
+  </template>
+
+  <template v-if="scope!=='system' && scope!=='global'">
+    <div class="card">
+      <div v-if="loading" class="loading">加载中...</div>
+      <table v-else-if="items.length" class="tbl">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>文件名</th>
+            <th>标题</th>
+            <th>路径</th>
+            <th>大小</th>
+            <th>Owner</th>
+            <th>更新时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="it in items" :key="it.id">
+            <td>{{it.id}}</td>
+            <td><strong>{{it.name}}</strong></td>
+            <td>{{it.title||'-'}}</td>
+            <td style="word-break:break-all;color:var(--t3);font-size:12px">{{it.file_path||'-'}}</td>
+            <td>{{fmtSize(it.size)}}</td>
+            <td>{{it.owner_id||'-'}}</td>
+            <td>{{fmt(it.updated_at)}}</td>
+            <td style="display:flex;gap:4px">
+              <button class="btn btn-s btn-sm" @click="openDetail(it)">查看</button>
+              <button v-if="canWrite(it)" class="btn btn-s btn-sm" @click="openEdit(it)">编辑</button>
+              <button v-if="canWrite(it)" class="btn btn-d btn-sm" @click="delTarget=it">删除</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-else class="empty">该分类下暂无文件</div>
+    </div>
+
+    <div v-if="total>limit" style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;align-items:center">
+      <span style="color:var(--t3);font-size:12px">共 {{total}} 条</span>
+      <button class="btn btn-s btn-sm" :disabled="offset===0" @click="prev">上一页</button>
+      <span style="font-size:12px">{{offset+1}}-{{Math.min(offset+limit,total)}}</span>
+      <button class="btn btn-s btn-sm" :disabled="offset+limit>=total" @click="next">下一页</button>
+    </div>
+  </template>
+
+  <template v-else>
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-title">系统底层数据文件 <span style="font-size:12px;color:var(--t3);font-weight:400">（仅 admin 可见）</span></div>
+      <div style="font-size:12px;color:var(--t3);margin-bottom:12px;line-height:1.6">
+        以下 JSON 文件用于持久化系统状态（含用户、权限、token、文档、清单等核心数据）。
+        直接修改可能绕过 Repository 缓存/锁机制，操作前请确认。<br>
+        建议优先通过对应管理界面（用户管理 / 项目管理 / 清单管理）操作。
+      </div>
+      <div v-if="sysFilesLoading" class="loading">加载中...</div>
+      <table v-else class="tbl">
+        <thead>
+          <tr>
+            <th>名称</th>
+            <th>分类</th>
+            <th>路径</th>
+            <th>说明</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="f in sysFiles" :key="f.path">
+            <td><strong>{{f.label}}</strong></td>
+            <td><span class="badge badge-blue">{{f.category}}</span></td>
+            <td style="word-break:break-all;color:var(--t3);font-size:12px">{{f.path}}</td>
+            <td style="font-size:12px">{{f.description}}</td>
+            <td>
+              <button class="btn btn-s btn-sm" @click="openSysFile(f)" :disabled="!isSuperuser">查看/编辑</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </template>
+
+  <!-- 创建/编辑弹窗 -->
+  <div v-if="showForm" class="modal-mask" @click.self="showForm=false">
+    <div class="modal-box" style="max-width:720px">
+      <div class="modal-hd">
+        <h3>{{formMode==='create'?'新建文件':'编辑文件 - '+form.name}}</h3>
+        <button class="close" @click="showForm=false">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
+        <div class="fg">
+          <label>文件名 *</label>
+          <input v-model="form.name" :disabled="formMode==='edit'" maxlength="512" placeholder="readme.md">
+        </div>
+        <div class="fg">
+          <label>标题</label>
+          <input v-model="form.title" maxlength="512" placeholder="可选">
+        </div>
+        <div v-if="formMode==='create'" class="fg">
+          <label>分类 *</label>
+          <select v-model="form.scope" :disabled="formMode==='edit'">
+            <option value="project">项目文件</option>
+            <option value="shared" :disabled="!canCreateShared">共享文件</option>
+            <option value="system" :disabled="!isSuperuser">系统文件（仅超管）</option>
+          </select>
+        </div>
+        <div class="fg">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <label style="margin:0">内容（Markdown）</label>
+            <label class="btn btn-s btn-sm" style="cursor:pointer">
+              替换为 .md 文件
+              <input type="file" accept=".md,.markdown,.txt" style="display:none" @change="onFilePick">
+            </label>
+          </div>
+          <textarea v-model="form.content" rows="14" placeholder="# Hello"></textarea>
+        </div>
+      </div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="showForm=false">取消</button>
+        <button class="btn btn-p" @click="doSave" :disabled="saving">{{saving?'保存中...':'保存'}}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 详情弹窗 -->
+  <div v-if="detailTarget" class="modal-mask" @click.self="detailTarget=null">
+    <div class="modal-box" style="max-width:760px">
+      <div class="modal-hd">
+        <h3>{{detailTarget.title||detailTarget.name}}</h3>
+        <button class="close" @click="detailTarget=null">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <div v-if="detailLoading" class="loading">加载中...</div>
+        <template v-else-if="detailData">
+          <div class="info-grid" style="margin-bottom:12px">
+            <div class="info-box"><div class="il">分类</div><div class="iv">{{detailData.scope}}</div></div>
+            <div class="info-box"><div class="il">文件路径</div><div class="iv" style="word-break:break-all">{{detailData.file_path||'-'}}</div></div>
+            <div class="info-box"><div class="il">Owner</div><div class="iv">{{detailData.owner_id||'-'}}</div></div>
+            <div class="info-box"><div class="il">更新时间</div><div class="iv">{{fmt(detailData.updated_at)}}</div></div>
+          </div>
+          <div class="card-title">内容 ({{(detailData.content||'').length}} 字符)</div>
+          <pre class="json-out" style="max-height:420px;overflow:auto">{{detailData.content||'(空)'}}</pre>
+        </template>
+      </div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="detailTarget=null">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 系统底层数据文件 弹窗 -->
+  <div v-if="sysFileTarget" class="modal-mask" @click.self="closeSysFile">
+    <div class="modal-box" style="max-width:920px">
+      <div class="modal-hd">
+        <h3>{{sysFileTarget.label}} <span style="font-size:12px;color:var(--t3);font-weight:400">{{sysFileTarget.path}}</span></h3>
+        <button class="close" @click="closeSysFile">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <div v-if="sysFileErr" class="err-msg">{{sysFileErr}}</div>
+        <div v-if="sysFileLoading" class="loading">加载中...</div>
+        <template v-else-if="sysFileData">
+          <div class="info-grid" style="margin-bottom:12px">
+            <div class="info-box"><div class="il">分类</div><div class="iv">{{sysFileData.category}}</div></div>
+            <div class="info-box"><div class="il">大小</div><div class="iv">{{fmtSize(sysFileData.size)}}</div></div>
+            <div class="info-box"><div class="il">格式</div><div class="iv">
+              <span v-if="sysFileData.is_json" class="badge badge-green">JSON</span>
+              <span v-else class="badge badge-gold">文本</span>
+            </div></div>
+            <div class="info-box"><div class="il">说明</div><div class="iv" style="font-size:12px">{{sysFileData.description}}</div></div>
+          </div>
+          <div v-if="sysFileData.parse_error" class="err-msg">JSON 解析失败：{{sysFileData.parse_error}}</div>
+          <div class="card-title">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <span>内容（{{sysFileData.is_json?'JSON 结构化浏览':'纯文本浏览'}}）</span>
+              <div style="display:flex;gap:6px;align-items:center">
+                <label class="btn btn-s btn-sm" style="cursor:pointer" v-if="isSuperuser && sysEditMode">
+                  替换为 .json 文件
+                  <input type="file" accept=".json" style="display:none" @change="onSysFilePick">
+                </label>
+                <button class="btn btn-s btn-sm" v-if="isSuperuser" @click="toggleSysEditMode">
+                  {{sysEditMode ? '切换到结构化浏览' : '切换到编辑模式'}}
+                </button>
+                <button class="btn btn-s btn-sm" v-if="isSuperuser && sysEditMode" @click="formatSysEditor">格式化</button>
+              </div>
+            </div>
+          </div>
+          <div v-if="sysEditMode" class="sys-editor">
+            <textarea v-model="sysFileEditor" rows="18" style="font-family:ui-monospace,Menlo,monospace;font-size:12px" :readonly="!isSuperuser"></textarea>
+          </div>
+          <div v-else class="sys-viewer">
+            <json-viewer
+              v-if="sysFileData.is_json && sysFileData.parsed !== null && sysFileData.parsed !== undefined"
+              :value="sysFileData.parsed"
+              :expand-depth="3"
+              copyable
+              boxed
+              sort
+              theme="light"
+            ></json-viewer>
+            <pre v-else class="json-out" style="max-height:480px;overflow:auto">{{sysFileData.raw_content || '(空)'}}</pre>
+          </div>
+          <div v-if="!isSuperuser" style="margin-top:6px;font-size:12px;color:var(--danger)">只读模式：非 admin 不能编辑</div>
+        </template>
+      </div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="closeSysFile">关闭</button>
+        <button v-if="isSuperuser" class="btn btn-p" @click="saveSysFile" :disabled="sysFileSaving || !sysFileData">
+          {{sysFileSaving?'保存中...':'保存（结构化覆盖）'}}
+        </button>
+        <button v-if="isSuperuser" class="btn btn-w" @click="saveSysFileRaw" :disabled="sysFileSaving || !sysFileData">保存（原文）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 删除确认 -->
+  <div v-if="delTarget" class="modal-mask" @click.self="delTarget=null">
+    <div class="modal-box" style="max-width:400px">
+      <div class="modal-hd"><h3>确认删除</h3><button class="close" @click="delTarget=null">&times;</button></div>
+      <div class="modal-bd"><p>确定要删除文件 <strong>{{delTarget.name}}</strong> 吗？此操作不可撤销。</p></div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="delTarget=null">取消</button>
+        <button class="btn btn-d" @click="doDel" :disabled="delting">{{delting?'删除中...':'删除'}}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局文件 详情弹窗 -->
+  <div v-if="gDetailTarget" class="modal-mask" @click.self="closeGDetail">
+    <div class="modal-box" style="max-width:900px">
+      <div class="modal-hd">
+        <h3>{{gDetailTarget.path}}</h3>
+        <button class="close" @click="closeGDetail">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <div v-if="gDetailErr" class="err-msg">{{gDetailErr}}</div>
+        <div v-if="gDetailLoading" class="loading">加载中...</div>
+        <template v-else-if="gDetailData">
+          <div class="info-grid" style="margin-bottom:12px">
+            <div class="info-box"><div class="il">文件名</div><div class="iv">{{gDetailData.path}}</div></div>
+            <div class="info-box"><div class="il">大小</div><div class="iv">{{gDetailData.content.length}} 字符</div></div>
+          </div>
+          <pre class="json-out" style="max-height:480px;overflow:auto">{{gDetailData.content}}</pre>
+        </template>
+      </div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="closeGDetail">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局文件 新建/编辑弹窗 -->
+  <div v-if="gShowForm" class="modal-mask" @click.self="gShowForm=false">
+    <div class="modal-box" style="max-width:900px">
+      <div class="modal-hd">
+        <h3>{{gFormMode==='create'?'新建文件':'编辑文件 - '+gForm.path}}</h3>
+        <button class="close" @click="gShowForm=false">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <div v-if="gFmErr" class="err-msg">{{gFmErr}}</div>
+        <div class="fg">
+          <label>文件路径 *</label>
+          <input v-model="gForm.path" :disabled="gFormMode==='edit'" placeholder="例如 notes/example.md">
+        </div>
+        <div class="fg">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <label style="margin:0">内容</label>
+            <label class="btn btn-s btn-sm" style="cursor:pointer" v-if="gFormMode==='create'">
+              替换为本地文件
+              <input type="file" style="display:none" @change="onGFilesPick">
+            </label>
+          </div>
+          <textarea v-model="gForm.content" rows="16" style="font-family:ui-monospace,Menlo,monospace;font-size:12px"></textarea>
+        </div>
+      </div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="gShowForm=false">取消</button>
+        <button class="btn btn-p" @click="doGSave" :disabled="gSaving">{{gSaving?'保存中...':'保存'}}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局文件 删除确认 -->
+  <div v-if="gDelTarget" class="modal-mask" @click.self="gDelTarget=null">
+    <div class="modal-box" style="max-width:420px">
+      <div class="modal-hd"><h3>确认删除</h3><button class="close" @click="gDelTarget=null">&times;</button></div>
+      <div class="modal-bd">
+        <p>确定要删除文件 <strong>{{gDelTarget.path}}</strong> 吗？此操作不可撤销。</p>
+        <p style="color:var(--danger);font-size:12px;margin-top:8px">该操作直接作用于 Silverbullet 持久化存储。</p>
+      </div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="gDelTarget=null">取消</button>
+        <button class="btn btn-d" @click="doGDel" :disabled="gDelting">{{gDelting?'删除中...':'删除'}}</button>
+      </div>
+    </div>
+  </div>
+</div>`,
+  setup(){
+    const bc=inject('bc');
+    const isSuperuser=computed(()=>currentUser.data?.is_superuser===true);
+    const myId=computed(()=>currentUser.data?.id||null);
+
+    const scope=ref('project');
+    const items=ref([]);const total=ref(0);const loading=ref(false);
+    const kwName=ref('');const kwContent=ref('');
+    const limit=20;const offset=ref(0);
+
+    const showForm=ref(false);const formMode=ref('create');
+    const form=reactive({id:null,name:'',title:'',content:'',scope:'project'});
+    const fmErr=ref('');const saving=ref(false);
+
+    const detailTarget=ref(null);const detailData=ref(null);const detailLoading=ref(false);
+
+    const delTarget=ref(null);const delting=ref(false);
+
+    const sysFiles=ref([]);const sysFilesLoading=ref(false);
+    const sysFileTarget=ref(null);const sysFileData=ref(null);const sysFileLoading=ref(false);
+    const sysFileEditor=ref('');const sysFileSaving=ref(false);const sysFileErr=ref('');
+    const sysEditMode=ref(false);
+
+    const gFiles=ref([]);const gLoading=ref(false);const gKw=ref('');const pingInfo=ref(null);
+    const gDetailTarget=ref(null);const gDetailData=ref(null);const gDetailLoading=ref(false);const gDetailErr=ref('');
+    const gShowForm=ref(false);const gFormMode=ref('create');const gForm=reactive({path:'',content:''});
+    const gFmErr=ref('');const gSaving=ref(false);
+    const gDelTarget=ref(null);const gDelting=ref(false);
+
+    const canCreateShared=computed(()=>true);
+
+    const fmt=d=>d?new Date(d).toLocaleString():'-';
+    const fmtSize=n=>{if(!n)return '0 B';if(n<1024)return n+' B';if(n<1024*1024)return (n/1024).toFixed(1)+' KB';return (n/1024/1024).toFixed(2)+' MB'};
+    const fmtTs=ts=>ts?new Date(ts).toLocaleString():'-';
+
+    const reload=async()=>{
+      if(scope.value==='global'){
+        await reloadGlobal();
+        return;
+      }
+      loading.value=true;
+      try{
+        const params=new URLSearchParams({scope:scope.value,limit:String(limit),offset:String(offset.value)});
+        if(kwName.value)params.append('name',kwName.value);
+        if(kwContent.value)params.append('content',kwContent.value);
+        const r=await A.get('/files?'+params.toString());
+        items.value=r.items||[];total.value=r.total||0;
+      }catch(e){toast('err',e.message)}
+      finally{loading.value=false}
+    };
+
+    const switchTab=s=>{
+      scope.value=s;offset.value=0;
+      if(s==='system'){loadSysFiles()}
+      else if(s==='global'){reloadGlobal()}
+      else{reload()}
+    };
+    const clearKw=()=>{kwName.value='';kwContent.value='';offset.value=0;reload()};
+    const next=()=>{if(offset.value+limit<total.value){offset.value+=limit;reload()}};
+    const prev=()=>{if(offset.value>=limit){offset.value-=limit;reload()}};
+
+    const canWrite=it=>{
+      if(isSuperuser.value)return true;
+      if(it.scope==='system')return false;
+      return it.owner_id===myId.value;
+    };
+
+    const openCreate=()=>{
+      formMode.value='create';
+      Object.assign(form,{id:null,name:'',title:'',content:'',scope:scope.value});
+      fmErr.value='';showForm.value=true;
+    };
+
+    const openEdit=it=>{
+      formMode.value='edit';
+      Object.assign(form,{id:it.id,name:it.name,title:it.title||'',content:'',scope:it.scope});
+      fmErr.value='';showForm.value=true;
+      (async()=>{
+        try{
+          const d=await A.get('/files/'+it.id);
+          form.content=d.content||'';
+        }catch(e){fmErr.value=e.message}
+      })();
+    };
+
+    const onFilePick=async ev=>{
+      const f=ev.target.files&&ev.target.files[0];
+      if(!f)return;
+      if(f.size>5*1024*1024){toast('warn','文件超过 5MB');return}
+      form.content=await f.text();
+      toast('ok','已加载 '+f.name+' ('+form.content.length+' 字符)');
+      ev.target.value='';
+    };
+
+    const doSave=async()=>{
+      fmErr.value='';saving.value=true;
+      try{
+        if(!form.name.trim()){fmErr.value='文件名不能为空';saving.value=false;return}
+        if(formMode.value==='create'){
+          await A.post('/files',{name:form.name,title:form.title||null,content:form.content||'',scope:form.scope});
+          toast('ok','文件已创建');
+        }else{
+          const body={name:form.name,title:form.title||null,content:form.content||''};
+          await A.put('/files/'+form.id,body);
+          toast('ok','文件已更新');
+        }
+        showForm.value=false;await reload();
+      }catch(e){fmErr.value=e.message}
+      finally{saving.value=false}
+    };
+
+    const doDel=async()=>{
+      delting.value=true;
+      try{await A.del('/files/'+delTarget.value.id);delTarget.value=null;toast('ok','已删除');await reload()}
+      catch(e){toast('err',e.message)}finally{delting.value=false}
+    };
+
+    const openDetail=async it=>{
+      detailTarget.value=it;detailData.value=null;detailLoading.value=true;
+      try{detailData.value=await A.get('/files/'+it.id)}
+      catch(e){toast('err',e.message);detailTarget.value=null}
+      finally{detailLoading.value=false}
+    };
+
+    const loadSysFiles=async()=>{
+      if(!isSuperuser.value){
+        sysFiles.value=[];
+        toast('warn','非 admin 用户不可访问系统底层数据文件');
+        return;
+      }
+      sysFilesLoading.value=true;
+      try{
+        const r=await A.get('/system-files');
+        sysFiles.value=r.items||[];
+      }catch(e){toast('err',e.message)}
+      finally{sysFilesLoading.value=false}
+    };
+
+    const openSysFile=async f=>{
+      if(!isSuperuser.value){toast('warn','仅 admin 可见');return}
+      sysFileTarget.value=f;sysFileData.value=null;sysFileLoading.value=true;sysFileErr.value='';
+      try{
+        const pathNoLead=f.path.replace(/^\//,'');
+        const d=await A.get('/system-files/'+pathNoLead);
+        sysFileData.value=d;
+        if(d.is_json && d.parsed!==null && d.parsed!==undefined){
+          sysFileEditor.value=JSON.stringify(d.parsed,null,2);
+        }else{
+          sysFileEditor.value=d.raw_content||'';
+        }
+      }catch(e){sysFileErr.value=e.message;sysFileTarget.value=null}
+      finally{sysFileLoading.value=false}
+    };
+
+    const closeSysFile=()=>{sysFileTarget.value=null;sysFileData.value=null;sysFileErr.value='';sysEditMode.value=false};
+
+    const toggleSysEditMode=()=>{
+      if(!isSuperuser.value)return;
+      if(!sysEditMode.value){
+        if(sysFileData.value && sysFileData.value.is_json && sysFileData.value.parsed!==null && sysFileData.value.parsed!==undefined){
+          sysFileEditor.value=JSON.stringify(sysFileData.value.parsed,null,2);
+        }else if(sysFileData.value){
+          sysFileEditor.value=sysFileData.value.raw_content||'';
+        }
+      }
+      sysEditMode.value=!sysEditMode.value;
+    };
+
+    const formatSysEditor=()=>{
+      if(!sysFileData.value||!sysFileData.value.is_json)return;
+      try{const obj=JSON.parse(sysFileEditor.value);sysFileEditor.value=JSON.stringify(obj,null,2);toast('ok','已格式化')}
+      catch(e){toast('err','JSON 解析失败：'+e.message)}
+    };
+
+    const onSysFilePick=async ev=>{
+      const f=ev.target.files&&ev.target.files[0];
+      if(!f)return;
+      if(f.size>2*1024*1024){toast('warn','文件超过 2MB');return}
+      sysFileEditor.value=await f.text();
+      toast('ok','已加载 '+f.name);
+      ev.target.value='';
+    };
+
+    const saveSysFile=async()=>{
+      if(!sysFileData.value||!isSuperuser.value)return;
+      sysFileErr.value='';
+      let parsed=null;
+      if(sysFileData.value.is_json){
+        try{parsed=JSON.parse(sysFileEditor.value)}
+        catch(e){sysFileErr.value='JSON 解析失败：'+e.message;return}
+      }
+      sysFileSaving.value=true;
+      try{
+        const pathNoLead=sysFileTarget.value.path.replace(/^\//,'');
+        await A.put('/system-files/'+pathNoLead,{parsed_payload:parsed,raw_content:sysFileEditor.value});
+        toast('ok','已保存：'+sysFileTarget.value.label);
+        closeSysFile();
+        await loadSysFiles();
+      }catch(e){sysFileErr.value=e.message}
+      finally{sysFileSaving.value=false}
+    };
+
+    const saveSysFileRaw=async()=>{
+      if(!sysFileData.value||!isSuperuser.value)return;
+      sysFileErr.value='';
+      if(sysFileData.value.is_json){
+        try{JSON.parse(sysFileEditor.value)}
+        catch(e){sysFileErr.value='原文保存但 JSON 解析失败：'+e.message;return}
+      }
+      sysFileSaving.value=true;
+      try{
+        const pathNoLead=sysFileTarget.value.path.replace(/^\//,'');
+        await A.put('/system-files/'+pathNoLead,{raw_content:sysFileEditor.value});
+        toast('ok','已原文保存：'+sysFileTarget.value.label);
+        closeSysFile();
+        await loadSysFiles();
+      }catch(e){sysFileErr.value=e.message}
+      finally{sysFileSaving.value=false}
+    };
+
+    const reloadGlobal=async()=>{
+      gLoading.value=true;
+      try{
+        const r=await A.get('/silverbullet/files');
+        gFiles.value=r.files||[];
+      }catch(e){toast('err',e.message)}
+      finally{gLoading.value=false}
+    };
+
+    const gFiltered=computed(()=>{
+      if(!gKw.value)return gFiles.value;
+      const k=gKw.value.toLowerCase();
+      return gFiles.value.filter(f=>(f.name||'').toLowerCase().includes(k) || (f.path||'').toLowerCase().includes(k));
+    });
+
+    const clearGkw=()=>{gKw.value=''};
+
+    const pingSb=async()=>{
+      try{
+        const r=await A.get('/silverbullet/ping');
+        pingInfo.value={ok:r.status,message:r.message||''};
+        toast(r.status?'ok':'warn',r.message||'Silverbullet 状态已更新');
+      }catch(e){pingInfo.value={ok:false,message:e.message};toast('err',e.message)}
+    };
+
+    const openGDetail=async f=>{
+      gDetailTarget.value=f;gDetailData.value=null;gDetailLoading.value=true;gDetailErr.value='';
+      try{gDetailData.value=await A.get('/silverbullet/files/'+encodeURI(f.path))}
+      catch(e){gDetailErr.value=e.message}
+      finally{gDetailLoading.value=false}
+    };
+
+    const closeGDetail=()=>{gDetailTarget.value=null;gDetailData.value=null;gDetailErr.value=''};
+
+    const openGC=()=>{
+      gFormMode.value='create';
+      Object.assign(gForm,{path:'',content:''});
+      gFmErr.value='';gShowForm.value=true;
+    };
+
+    const openGEdit=f=>{
+      gFormMode.value='edit';
+      Object.assign(gForm,{path:f.path,content:''});
+      gFmErr.value='';gShowForm.value=true;
+      (async()=>{
+        try{
+          const r=await A.get('/silverbullet/files/'+encodeURI(f.path));
+          gForm.content=r.content||'';
+        }catch(e){gFmErr.value=e.message}
+      })();
+    };
+
+    const onGFilesPick=async ev=>{
+      const file=ev.target.files&&ev.target.files[0];
+      if(!file)return;
+      if(file.size>5*1024*1024){toast('warn','文件超过 5MB');return}
+      gForm.content=await file.text();
+      if(!gForm.path)gForm.path=file.name;
+      toast('ok','已加载 '+file.name+' ('+gForm.content.length+' 字符)');
+      ev.target.value='';
+    };
+
+    const doGSave=async()=>{
+      gFmErr.value='';gSaving.value=true;
+      try{
+        if(!gForm.path.trim()){gFmErr.value='文件路径不能为空';gSaving.value=false;return}
+        await A.post('/silverbullet/files',{path:gForm.path,content:gForm.content||''});
+        toast('ok','已保存：'+gForm.path);
+        gShowForm.value=false;await reloadGlobal();
+      }catch(e){gFmErr.value=e.message}
+      finally{gSaving.value=false}
+    };
+
+    const doGDel=async()=>{
+      gDelting.value=true;
+      try{
+        await A.del('/silverbullet/files/'+encodeURI(gDelTarget.value.path));
+        gDelTarget.value=null;toast('ok','已删除');await reloadGlobal();
+      }catch(e){toast('err',e.message)}
+      finally{gDelting.value=false}
+    };
+
+    bc.value=[{label:'MD文件管理'}];
+    onMounted(()=>{
+      if(scope.value==='system')loadSysFiles();
+      else if(scope.value==='global')reloadGlobal();
+      else reload();
+    });
+
+    return{scope,items,total,loading,kwName,kwContent,limit,offset,showForm,formMode,form,fmErr,saving,
+      detailTarget,detailData,detailLoading,delTarget,delting,isSuperuser,canCreateShared,
+      sysFiles,sysFilesLoading,sysFileTarget,sysFileData,sysFileLoading,sysFileEditor,sysFileSaving,sysFileErr,
+      sysEditMode,
+      gFiles,gLoading,gKw,gFiltered,pingInfo,
+      gDetailTarget,gDetailData,gDetailLoading,gDetailErr,
+      gShowForm,gFormMode,gForm,gFmErr,gSaving,
+      gDelTarget,gDelting,
+      reload,switchTab,clearKw,next,prev,canWrite,openCreate,openEdit,onFilePick,doSave,doDel,openDetail,
+      loadSysFiles,openSysFile,closeSysFile,onSysFilePick,saveSysFile,saveSysFileRaw,
+      toggleSysEditMode,formatSysEditor,
+      reloadGlobal,clearGkw,pingSb,openGDetail,closeGDetail,openGC,openGEdit,onGFilesPick,doGSave,doGDel,
+      fmt,fmtSize,fmtTs}
+  }
+});
+
+// ========== LLM Management ==========
+const LLMManagement={
+  template:`
+<div>
+  <div class="page-hd"><h1>LLM 管理</h1>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-s" @click="loadAll" :disabled="loading">刷新</button>
+      <button class="btn btn-p" @click="openTest">连通性测试</button>
+    </div>
+  </div>
+
+  <div v-if="errMsg" class="err-msg">{{errMsg}}</div>
+
+  <div class="card">
+    <div class="card-title">当前 LLM 配置</div>
+    <div v-if="!config" class="loading">加载中...</div>
+    <template v-else>
+      <div class="info-grid">
+        <div class="info-box"><div class="il">Provider</div><div class="iv">{{config.provider}}</div></div>
+        <div class="info-box"><div class="il">Model</div><div class="iv" style="font-family:monospace">{{config.model}}</div></div>
+        <div class="info-box"><div class="il">max_tokens</div><div class="iv">{{config.max_tokens}}</div></div>
+        <div class="info-box"><div class="il">temperature</div><div class="iv">{{config.temperature}}</div></div>
+        <div class="info-box"><div class="il">timeout</div><div class="iv">{{config.timeout_seconds}}s</div></div>
+      </div>
+      <div style="margin-top:12px">
+        <div class="il" style="margin-bottom:4px">Base URL</div>
+        <div style="word-break:break-all;font-size:12px;font-family:monospace;padding:6px 10px;background:var(--bg3);border-radius:4px">{{config.base_url||'-'}}</div>
+      </div>
+      <div style="margin-top:12px">
+        <div class="il" style="margin-bottom:4px">API Key</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span v-if="config.api_key_set" class="badge badge-green">已配置</span>
+          <span v-else class="badge badge-red">未配置</span>
+          <code v-if="config.api_key_set" style="flex:1;font-family:monospace;color:var(--t1);font-size:12px;padding:6px 10px;background:var(--bg3);border-radius:4px;word-break:break-all;display:block">{{config.api_key_masked}}</code>
+          <span v-else style="color:var(--t3);font-size:12px">（未配置，无法调用 LLM）</span>
+        </div>
+      </div>
+      <div style="margin-top:16px;display:flex;gap:8px">
+        <button class="btn btn-p btn-sm" @click="openEdit">修改大模型</button>
+      </div>
+    </template>
+  </div>
+
+  <div class="card">
+    <div class="card-title">用量统计</div>
+    <div v-if="!stats" class="loading">加载中...</div>
+    <template v-else>
+      <div class="info-grid">
+        <div class="info-box"><div class="il">总调用次数</div><div class="iv">{{stats.total_calls}}</div></div>
+        <div class="info-box"><div class="il">成功 / 失败</div><div class="iv">{{stats.ok_calls}} / {{stats.error_calls}}</div></div>
+        <div class="info-box"><div class="il">Prompt tokens</div><div class="iv">{{stats.total_prompt_tokens.toLocaleString()}}</div></div>
+        <div class="info-box"><div class="il">Completion tokens</div><div class="iv">{{stats.total_completion_tokens.toLocaleString()}}</div></div>
+        <div class="info-box"><div class="il">总 tokens</div><div class="iv" style="font-weight:600;color:var(--accent)">{{stats.total_tokens.toLocaleString()}}</div></div>
+      </div>
+      <div v-if="Object.keys(stats.by_model).length" style="margin-top:16px">
+        <div class="card-title" style="font-size:13px">按模型</div>
+        <table class="tbl">
+          <thead><tr><th>Model</th><th>调用次数</th><th>总 tokens</th></tr></thead>
+          <tbody><tr v-for="(v,k) in stats.by_model" :key="k"><td style="font-family:monospace">{{k}}</td><td>{{v.calls}}</td><td>{{v.tokens.toLocaleString()}}</td></tr></tbody>
+        </table>
+      </div>
+      <div v-if="Object.keys(stats.by_operation).length" style="margin-top:16px">
+        <div class="card-title" style="font-size:13px">按业务</div>
+        <table class="tbl">
+          <thead><tr><th>Operation</th><th>调用次数</th><th>总 tokens</th></tr></thead>
+          <tbody><tr v-for="(v,k) in stats.by_operation" :key="k"><td>{{k}}</td><td>{{v.calls}}</td><td>{{v.tokens.toLocaleString()}}</td></tr></tbody>
+        </table>
+      </div>
+    </template>
+  </div>
+
+  <div class="card">
+    <div class="card-title">最近调用日志</div>
+    <div v-if="!stats" class="loading">加载中...</div>
+    <div v-else-if="!stats.recent_logs.length" class="empty">暂无调用记录</div>
+    <table v-else class="tbl">
+      <thead>
+        <tr>
+          <th>时间</th><th>Operation</th><th>Provider / Model</th>
+          <th>Prompt / Completion</th><th>Total</th><th>User</th>
+          <th>耗时</th><th>状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="r in stats.recent_logs" :key="r.id">
+          <td style="font-size:12px">{{fmt(r.timestamp)}}</td>
+          <td><span class="badge badge-blue">{{r.operation}}</span></td>
+          <td style="font-family:monospace;font-size:12px">{{r.provider}} / {{r.model}}</td>
+          <td>{{r.prompt_tokens}} / {{r.completion_tokens}}</td>
+          <td><strong>{{r.total_tokens}}</strong></td>
+          <td>{{r.user_id||'-'}}</td>
+          <td>{{r.duration_ms}}ms</td>
+          <td>
+            <span :class="r.status==='ok'?'badge badge-green':'badge badge-red'">{{r.status}}</span>
+            <span v-if="r.error" style="font-size:11px;color:var(--t3)" :title="r.error">⚠</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Edit Config Modal -->
+  <div v-if="showEdit" class="modal-mask" @click.self="showEdit=false">
+    <div class="modal-box" style="max-width:560px">
+      <div class="modal-hd"><h3>修改大模型配置</h3><button class="close" @click="showEdit=false">&times;</button></div>
+      <div class="modal-bd">
+        <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
+        <div class="fg"><label>Provider</label>
+          <select v-model="cf.provider">
+            <option value="openai">openai (含 openai-compatible)</option>
+            <option value="anthropic">anthropic</option>
+          </select>
+        </div>
+        <div class="fg"><label>Model *</label>
+          <input v-model="cf.model" placeholder="如 gpt-4o / claude-3-5-sonnet-20241022" required>
+        </div>
+        <div class="fg"><label>Base URL</label>
+          <input v-model="cf.base_url" placeholder="如 https://api.openai.com/v1  (留空使用 SDK 默认)">
+        </div>
+        <div class="fg"><label>API Key (留空则保留现有)</label>
+          <input v-model="cf.api_key" type="password" placeholder="sk-...">
+        </div>
+        <div style="display:flex;gap:8px">
+          <div class="fg" style="flex:1"><label>max_tokens</label><input v-model.number="cf.max_tokens" type="number"></div>
+          <div class="fg" style="flex:1"><label>temperature</label><input v-model.number="cf.temperature" type="number" step="0.1"></div>
+          <div class="fg" style="flex:1"><label>timeout (s)</label><input v-model.number="cf.timeout_seconds" type="number"></div>
+        </div>
+      </div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="showEdit=false">取消</button>
+        <button class="btn btn-p" @click="doSave" :disabled="saving">{{saving?'保存中...':'保存'}}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Test Modal -->
+  <div v-if="showTest" class="modal-mask" @click.self="showTest=false">
+    <div class="modal-box" style="max-width:560px">
+      <div class="modal-hd"><h3>LLM 连通性测试</h3><button class="close" @click="showTest=false">&times;</button></div>
+      <div class="modal-bd">
+        <div class="fg"><label>测试 Prompt</label>
+          <textarea v-model="testPrompt" rows="3"></textarea>
+        </div>
+        <div v-if="testResult" style="margin-top:12px">
+          <div v-if="testResult.ok" class="ok-msg">调用成功（{{testResult.duration_ms}}ms）</div>
+          <div v-else class="err-msg">调用失败：{{testResult.error||'未知错误'}}</div>
+          <div v-if="testResult.content" style="margin-top:8px">
+            <div class="card-title" style="font-size:13px">响应内容</div>
+            <pre class="json-out">{{testResult.content}}</pre>
+            <div v-if="testResult.usage" style="font-size:12px;color:var(--t3);margin-top:4px">
+              usage: prompt={{testResult.usage.prompt_tokens}} / completion={{testResult.usage.completion_tokens}} / total={{testResult.usage.total_tokens}}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="showTest=false">关闭</button>
+        <button class="btn btn-p" @click="doTest" :disabled="testing">{{testing?'测试中...':'发送测试'}}</button>
+      </div>
+    </div>
+  </div>
+</div>`,
+  setup(){
+    const bc=inject('bc');
+    bc.value=[{label:'LLM管理'}];
+    const config=ref(null);
+    const stats=ref(null);
+    const loading=ref(false);
+    const errMsg=ref('');
+
+    const showEdit=ref(false);
+    const cf=reactive({provider:'openai',model:'',base_url:'',api_key:'',max_tokens:4000,temperature:0.7,timeout_seconds:120});
+    const fmErr=ref('');const saving=ref(false);
+
+    const showTest=ref(false);
+    const testPrompt=ref('你好，请用一句话自我介绍。');
+    const testResult=ref(null);
+    const testing=ref(false);
+
+    const fmt=ts=>ts?new Date(ts).toLocaleString():'-';
+
+    const loadAll=async()=>{
+      loading.value=true;errMsg.value='';
+      try{
+        const[c,s]=await Promise.all([A.get('/admin/llm/config'),A.get('/admin/llm/stats?recent_limit=20')]);
+        config.value=c;stats.value=s;
+      }catch(e){errMsg.value=e.message}
+      finally{loading.value=false}
+    };
+
+    const openEdit=()=>{
+      fmErr.value='';
+      Object.assign(cf,{
+        provider:config.value.provider,
+        model:config.value.model,
+        base_url:config.value.base_url||'',
+        api_key:'',
+        max_tokens:config.value.max_tokens,
+        temperature:config.value.temperature,
+        timeout_seconds:config.value.timeout_seconds,
+      });
+      showEdit.value=true;
+    };
+
+    const doSave=async()=>{
+      fmErr.value='';saving.value=true;
+      try{
+        const body={provider:cf.provider,model:cf.model,base_url:cf.base_url||null,api_key:cf.api_key||null,max_tokens:cf.max_tokens,temperature:cf.temperature,timeout_seconds:cf.timeout_seconds};
+        config.value=await A.put('/admin/llm/config',body);
+        showEdit.value=false;
+        toast('ok','配置已保存');
+        await loadAll();
+      }catch(e){fmErr.value=e.message}
+      finally{saving.value=false}
+    };
+
+    const openTest=()=>{testResult.value=null;testPrompt.value='你好，请用一句话自我介绍。';showTest.value=true};
+
+    const doTest=async()=>{
+      testing.value=true;testResult.value=null;
+      try{
+        testResult.value=await A.post('/admin/llm/test',{prompt:testPrompt.value});
+        if(testResult.value.ok)toast('ok','LLM 调用成功');
+        else toast('err','LLM 调用失败：'+testResult.value.error);
+        // 刷新统计
+        try{stats.value=await A.get('/admin/llm/stats?recent_limit=20')}catch{}
+      }catch(e){toast('err',e.message);testResult.value={ok:false,error:e.message}}
+      finally{testing.value=false}
+    };
+
+    onMounted(loadAll);
+    return{config,stats,loading,errMsg,showEdit,cf,fmErr,saving,showTest,testPrompt,testResult,testing,
+      fmt,loadAll,openEdit,doSave,openTest,doTest}
+  }
+};
+
+// ========== Keyword Management ==========
+const KeywordManagement={
+  template:`
+<div>
+  <div class="page-hd"><h1>关键词管理</h1>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-s" @click="load" :disabled="loading">刷新</button>
+      <button class="btn btn-p" @click="openCreate">新建关键词</button>
+    </div>
+  </div>
+  <div v-if="errMsg" class="err-msg">{{errMsg}}</div>
+  <div class="card" style="margin-bottom:12px">
+    <div style="display:flex;gap:8px;align-items:flex-end">
+      <div class="fg" style="margin:0;flex:1;min-width:160px">
+        <label>作用域</label>
+        <select v-model="filterScope">
+          <option value="">全部</option>
+          <option value="global">全局 (global)</option>
+          <option value="service">服务级 (service)</option>
+        </select>
+      </div>
+      <div class="fg" style="margin:0;flex:1;min-width:160px">
+        <label>Service ID（留空查全局）</label>
+        <input v-model.number="filterServiceId" type="number" placeholder="如 1">
+      </div>
+      <button class="btn btn-s" @click="load">筛选</button>
+    </div>
+  </div>
+  <div class="card">
+    <div v-if="loading" class="loading">加载中...</div>
+    <table v-else-if="items.length" class="tbl">
+      <thead><tr><th>ID</th><th>关键词</th><th>作用域</th><th>Service</th><th>权重</th><th>分类</th><th>说明</th><th>更新时间</th><th>操作</th></tr></thead>
+      <tbody>
+        <tr v-for="k in items" :key="k.id">
+          <td>{{k.id}}</td>
+          <td><strong>{{k.keyword}}</strong></td>
+          <td><span :class="k.scope==='global'?'badge badge-blue':'badge badge-gold'">{{k.scope}}</span></td>
+          <td>{{k.service_id||'-'}}</td>
+          <td>{{k.weight}}</td>
+          <td>{{k.category||'-'}}</td>
+          <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="k.description">{{k.description||'-'}}</td>
+          <td style="font-size:12px">{{fmt(k.updated_at)}}</td>
+          <td style="display:flex;gap:4px">
+            <button class="btn btn-s btn-sm" @click="openEdit(k)">编辑</button>
+            <button class="btn btn-d btn-sm" @click="confirmDel=k">删除</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div v-else class="empty">暂无关键词</div>
+  </div>
+
+  <!-- Create/Edit Modal -->
+  <div v-if="showForm" class="modal-mask" @click.self="showForm=false">
+    <div class="modal-box" style="max-width:480px">
+      <div class="modal-hd"><h3>{{formMode==='create'?'新建关键词':'编辑关键词 #'+(ef.id||'')}}</h3><button class="close" @click="showForm=false">&times;</button></div>
+      <div class="modal-bd">
+        <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
+        <div class="fg"><label>关键词 *</label>
+          <input v-model="form.keyword" placeholder="如 FastAPI / 订单 / 用户" required>
+        </div>
+        <div class="fg"><label>作用域</label>
+          <select v-model="form.scope" :disabled="formMode==='edit'">
+            <option value="global">global（全局）</option>
+            <option value="service">service（服务级）</option>
+          </select>
+        </div>
+        <div v-if="form.scope==='service'" class="fg"><label>Service ID *</label>
+          <input v-model.number="form.service_id" type="number" placeholder="如 1" required>
+        </div>
+        <div style="display:flex;gap:8px">
+          <div class="fg" style="flex:1"><label>权重 (0-10)</label><input v-model.number="form.weight" type="number" step="0.1" min="0" max="10"></div>
+          <div class="fg" style="flex:1"><label>分类</label><input v-model="form.category" placeholder="tech / domain"></div>
+        </div>
+        <div class="fg"><label>说明（喂给 LLM 时的语义补充）</label>
+          <textarea v-model="form.description" rows="2" placeholder="如：本服务主要使用 React+TypeScript 前端、FastAPI 后端"></textarea>
+        </div>
+      </div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="showForm=false">取消</button>
+        <button class="btn btn-p" @click="doSave" :disabled="saving">{{saving?'保存中...':'保存'}}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirm -->
+  <div v-if="confirmDel" class="modal-mask" @click.self="confirmDel=null">
+    <div class="modal-box" style="max-width:400px">
+      <div class="modal-hd"><h3>确认删除</h3><button class="close" @click="confirmDel=null">&times;</button></div>
+      <div class="modal-bd"><p>确定要删除关键词 <strong>{{confirmDel.keyword}}</strong> 吗？</p></div>
+      <div class="modal-ft">
+        <button class="btn btn-s" @click="confirmDel=null">取消</button>
+        <button class="btn btn-d" @click="doDel" :disabled="delting">删除</button>
+      </div>
+    </div>
+  </div>
+</div>`,
+  setup(){
+    const bc=inject('bc');
+    bc.value=[{label:'关键词管理'}];
+    const items=ref([]);const loading=ref(false);const errMsg=ref('');
+    const filterScope=ref('');const filterServiceId=ref(null);
+
+    const showForm=ref(false);const formMode=ref('create');
+    const form=reactive({id:null,keyword:'',scope:'global',service_id:null,weight:1.0,category:'',description:''});
+    const fmErr=ref('');const saving=ref(false);
+
+    const confirmDel=ref(null);const delting=ref(false);
+
+    const fmt=ts=>ts?new Date(ts).toLocaleString():'-';
+
+    const load=async()=>{
+      loading.value=true;errMsg.value='';
+      try{
+        const params=new URLSearchParams();
+        if(filterScope.value)params.append('scope',filterScope.value);
+        if(filterServiceId.value)params.append('service_id',String(filterServiceId.value));
+        const r=await A.get('/keywords'+(params.toString()?'?'+params.toString():''));
+        items.value=r.items||[];
+      }catch(e){errMsg.value=e.message}
+      finally{loading.value=false}
+    };
+
+    const openCreate=()=>{
+      formMode.value='create';
+      Object.assign(form,{id:null,keyword:'',scope:'global',service_id:null,weight:1.0,category:'',description:''});
+      fmErr.value='';showForm.value=true;
+    };
+
+    const openEdit=k=>{
+      formMode.value='edit';
+      Object.assign(form,{id:k.id,keyword:k.keyword,scope:k.scope,service_id:k.service_id,weight:k.weight,category:k.category||'',description:k.description||''});
+      fmErr.value='';showForm.value=true;
+    };
+
+    const doSave=async()=>{
+      fmErr.value='';saving.value=true;
+      try{
+        if(formMode.value==='create'){
+          const body={keyword:form.keyword,scope:form.scope,service_id:form.scope==='service'?form.service_id:null,weight:form.weight,category:form.category||null,description:form.description||null};
+          await A.post('/keywords',body);
+          toast('ok','关键词已创建');
+        }else{
+          const body={keyword:form.keyword,weight:form.weight,category:form.category||null,description:form.description||null};
+          await A.put('/keywords/'+form.id,body);
+          toast('ok','关键词已更新');
+        }
+        showForm.value=false;await load();
+      }catch(e){fmErr.value=e.message}
+      finally{saving.value=false}
+    };
+
+    const doDel=async()=>{
+      delting.value=true;
+      try{await A.del('/keywords/'+confirmDel.value.id);confirmDel.value=null;toast('ok','关键词已删除');await load()}
+      catch(e){toast('err',e.message)}
+      finally{delting.value=false}
+    };
+
+    onMounted(load);
+    return{items,loading,errMsg,filterScope,filterServiceId,showForm,formMode,form,fmErr,saving,confirmDel,delting,
+      fmt,load,openCreate,openEdit,doSave,doDel}
+  }
+};
+
+// ========== Global File Management (已并入 MD文件管理 -> "全局文件管理"页签) ==========
+// const GlobalFileManagement={ ... 已迁移 ... };
+const UserManagement={
+  template:`
+<div>
+  <div class="page-hd"><h1>用户管理</h1><button class="btn btn-p" @click="openCreate">创建用户</button></div>
+  <div v-if="errMsg" class="err-msg">{{errMsg}}</div>
+  <div class="card">
+    <div v-if="loading" class="loading">加载中...</div>
+    <table v-else-if="users.length" class="tbl">
+      <thead><tr><th>ID</th><th>账号</th><th>用户名</th><th>角色</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
+      <tbody>
+        <tr v-for="u in users" :key="u.id">
+          <td>{{u.id}}</td>
+          <td><strong>{{u.account}}</strong></td>
+          <td>{{u.username||'-'}}</td>
+          <td><span :class="u.is_superuser?'badge badge-gold':'badge badge-gray'">{{u.is_superuser?'超管':'普通'}}</span></td>
+          <td><span :class="u.is_active?'badge badge-green':'badge badge-red'">{{u.is_active?'正常':'禁用'}}</span></td>
+          <td>{{new Date(u.created_at).toLocaleDateString()}}</td>
+          <td style="display:flex;gap:4px">
+            <button class="btn btn-s btn-sm" @click="openEdit(u)">编辑</button>
+            <button v-if="u.id!==myId" class="btn btn-d btn-sm" @click="confirmDel=u">删除</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div v-else class="empty">暂无用户</div>
+  </div>
+
+  <!-- Create User Modal -->
+  <div v-if="showCreate" class="modal-mask" @click.self="showCreate=false">
+    <div class="modal-box">
+      <div class="modal-hd"><h3>创建用户</h3><button class="close" @click="showCreate=false">&times;</button></div>
+      <div class="modal-bd">
+        <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
+        <div class="fg"><label>账号 *</label><input v-model="cf.account" required></div>
+        <div class="fg"><label>密码 *</label><input v-model="cf.password" type="password" required></div>
+        <div class="fg"><label>用户名</label><input v-model="cf.username"></div>
+        <div class="fg"><div class="check-row"><input type="checkbox" v-model="cf.is_superuser"><label style="margin:0">设为超级管理员</label></div></div>
+      </div>
+      <div class="modal-ft"><button class="btn btn-s" @click="showCreate=false">取消</button><button class="btn btn-p" @click="doCreate" :disabled="saving">创建</button></div>
+    </div>
+  </div>
+
+  <!-- Edit User Modal -->
+  <div v-if="showEdit" class="modal-mask" @click.self="showEdit=false">
+    <div class="modal-box">
+      <div class="modal-hd"><h3>编辑用户</h3><button class="close" @click="showEdit=false">&times;</button></div>
+      <div class="modal-bd">
+        <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
+        <div class="fg"><label>用户名</label><input v-model="ef.username"></div>
+        <div class="fg"><label>新密码（留空不修改）</label><input v-model="ef.password" type="password"></div>
+        <div class="fg"><div class="check-row"><input type="checkbox" v-model="ef.is_active"><label style="margin:0">启用账户</label></div></div>
+        <div class="fg"><div class="check-row"><input type="checkbox" v-model="ef.is_superuser" :disabled="ef.id===myId"><label style="margin:0">超级管理员{{ef.id===myId?'（不能修改自己）':''}}</label></div></div>
+      </div>
+      <div class="modal-ft"><button class="btn btn-s" @click="showEdit=false">取消</button><button class="btn btn-p" @click="doEdit" :disabled="saving">保存</button></div>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Modal -->
+  <div v-if="confirmDel" class="modal-mask" @click.self="confirmDel=null">
+    <div class="modal-box" style="max-width:400px">
+      <div class="modal-hd"><h3>确认删除</h3><button class="close" @click="confirmDel=null">&times;</button></div>
+      <div class="modal-bd"><p>确定要删除用户 <strong>{{confirmDel.account}}</strong> 吗？此操作不可撤销。</p></div>
+      <div class="modal-ft"><button class="btn btn-s" @click="confirmDel=null">取消</button><button class="btn btn-d" @click="doDel" :disabled="delting">删除</button></div>
+    </div>
+  </div>
+</div>`,
+  setup(){
+    const users=ref([]);const loading=ref(true);const errMsg=ref('');
+    const showCreate=ref(false);const cf=reactive({account:'',password:'',username:'',is_superuser:false});
+    const showEdit=ref(false);const ef=reactive({id:null,username:'',password:'',is_active:true,is_superuser:false});
+    const fmErr=ref('');const saving=ref(false);
+    const confirmDel=ref(null);const delting=ref(false);
+    const myId=computed(()=>{const u=getUser();return u?u.id:null});
+    const bc=inject('bc');
+    bc.value=[{label:'用户管理'}];
+    const load=async()=>{loading.value=true;try{users.value=await A.get('/admin/users')}catch(e){errMsg.value=e.message}finally{loading.value=false}};
+    const openCreate=()=>{Object.assign(cf,{account:'',password:'',username:'',is_superuser:false});fmErr.value='';showCreate.value=true};
+    const doCreate=async()=>{
+      fmErr.value='';saving.value=true;
+      try{await A.post('/admin/users',cf);showCreate.value=false;toast('ok','用户创建成功');await load()}
+      catch(e){fmErr.value=e.message}finally{saving.value=false}
+    };
+    const openEdit=u=>{Object.assign(ef,{id:u.id,username:u.username||'',password:'',is_active:u.is_active,is_superuser:!!u.is_superuser});fmErr.value='';showEdit.value=true};
+    const doEdit=async()=>{
+      fmErr.value='';saving.value=true;
+      try{
+        const body={username:ef.username,is_active:ef.is_active,is_superuser:ef.is_superuser};
+        if(ef.password)body.password=ef.password;
+        await A.put('/admin/users/'+ef.id,body);
+        showEdit.value=false;toast('ok','用户更新成功');await load();
+      }catch(e){fmErr.value=e.message}finally{saving.value=false}
+    };
+    const doDel=async()=>{
+      delting.value=true;
+      try{await A.del('/admin/users/'+confirmDel.value.id);confirmDel.value=null;toast('ok','用户已删除');await load()}
+      catch(e){toast('err',e.message)}finally{delting.value=false}
+    };
+    onMounted(load);
+    return{users,loading,errMsg,showCreate,cf,showEdit,ef,fmErr,saving,confirmDel,delting,myId,openCreate,doCreate,openEdit,doEdit,doDel}
+  }
+};
+
+// ========== Router ==========
+const routes=[
+  {path:'/login',component:LoginPage},
+  {path:'/change-password',component:ChangePasswordPage},
+  {path:'/',component:MainLayout,children:[
+    {path:'',component:ProjectList},
+    {path:'project/:id',component:ProjectDetail},
+    {path:'service/:id',component:ServiceDetail},
+    {path:'manifest/:id',component:ManifestDetail},
+    {path:'document-detail/:id',component:DocumentDetail},
+    {path:'files',component:FileManagement},
+    {path:'users',component:UserManagement},
+    {path:'llm-admin',component:LLMManagement},
+    {path:'keywords-admin',component:KeywordManagement}
+  ]}
+];
+
+const router=createRouter({history:createWebHashHistory(),routes});
+
+router.beforeEach((to,from,next)=>{
+  const token=getToken();
+  const user=getUser();
+  if(!token&&to.path!=='/login'&&to.path!=='/change-password'){return next('/login')}
+  if(token&&to.path==='/login'){return next('/')}
+  // superuser guard
+  if(to.path==='/users'&&user&&!user.is_superuser){return next('/')}
+  if(to.path==='/llm-admin'&&user&&!user.is_superuser){return next('/')}
+  if(to.path==='/keywords-admin'&&user&&!user.is_superuser){return next('/')}
+  if(token&&user&&user.is_superuser===undefined){refreshUserFromServer()}
+  next();
+});
+
+const app=createApp(AppComponent);
+app.use(router);
+app.mount('#app');
+</script>
+</body>
+</html>

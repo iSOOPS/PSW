@@ -1,0 +1,135 @@
+# =====================================================
+# PSW (Power Strip Wheels) Docker Compose — 方案 1 完整版
+# =====================================================
+#
+# 适用方案：服务器部署 PSW + Silverbullet + Redis 完整版
+# 对应 INSTALL.md §1.1 方案 1
+#
+# 启动组件：
+#   - psw            PSW 主服务（8000 端口）
+#   - silverbullet   文档库（3000 端口，必选）
+#   - redis          分布式缓存（6379 端口）
+#
+# 适用场景：
+#   - 高 QPS（Token/用户查询 > 100/s）
+#   - 需要分布式 Session 共享
+#   - Silverbullet 缓存命中率低
+#   - 多 Agent 共享缓存层
+#
+# 使用：
+#   1. 复制 .env.full.example 为 .env
+#      cp .env.full.example .env
+#   2. 填入真实值（SECRET_KEY / ADMIN_PASSWORD / SILVERBULLET_PASSWORD / REDIS_PASSWORD）
+#   3. 启动：
+#      docker compose -f docker-compose.full.yml up -d
+#   4. 验证：
+#      curl http://localhost:8000/psw/health
+#
+# 详见 ../INSTALL.md §1.1 和 ./README.md#方案-1-完整版
+# =====================================================
+
+services:
+  # ---------- PSW 主服务 ----------
+  psw:
+    image: harbor.nnkcy.com/library/psw:latest
+    container_name: psw
+    restart: unless-stopped
+    ports:
+      - "${PSW_HOST_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      # 必选：JWT 鉴权（从 .env 读取）
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}
+      - ALGORITHM=${ALGORITHM:-HS256}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+
+      # 必选：Silverbullet 连接（同 compose 网络用服务名）
+      - SILVERBULLET_URL=${SILVERBULLET_URL:-http://silverbullet:3000}
+      - SILVERBULLET_USER=${SILVERBULLET_USER:-admin}
+      - SILVERBULLET_PASSWORD=${SILVERBULLET_PASSWORD:?SILVERBULLET_PASSWORD must be set}
+      - SILVERBULLET_EXTERNAL_URL=${SILVERBULLET_EXTERNAL_URL:-}
+      - SILVERBULLET_DEFAULT_PATH=${SILVERBULLET_DEFAULT_PATH:-psw/notes}
+
+      # 必填：Redis（方案 1 完整版启用 Redis 缓存）
+      - REDIS_URL=${REDIS_URL:?REDIS_URL must be set in full mode}
+
+      # 应用配置
+      - ROOT_PATH=${ROOT_PATH:-/psw}
+      - DEBUG=${DEBUG:-false}
+      - ADMIN_UI_ENABLED=${ADMIN_UI_ENABLED:-true}
+
+      # 初始管理员（首次启动自动建）
+      - ADMIN_ACCOUNT=${ADMIN_ACCOUNT:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-系统管理员}
+
+      # LLM 配置（MCP 工具的语义改写/抽取使用）
+      - LLM_PROVIDER=${LLM_PROVIDER:-anthropic}
+      - LLM_MODEL=${LLM_MODEL:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+    depends_on:
+      silverbullet:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - psw-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/psw/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ---------- Silverbullet（必选）----------
+  silverbullet:
+    image: zefhemel/silverbullet:latest
+    container_name: psw_silverbullet
+    restart: unless-stopped
+    ports:
+      - "${SB_HOST_PORT:-3000}:3000"
+    volumes:
+      - silverbullet-data:/space
+    environment:
+      - SB_AUTH_USERNAME=${SILVERBULLET_USER:-admin}
+      - SB_AUTH_PASSWORD=${SILVERBULLET_PASSWORD:?SILVERBULLET_PASSWORD must be set}
+    networks:
+      - psw-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ---------- Redis（方案 1 必选）----------
+  redis:
+    image: redis:7-alpine
+    container_name: psw_redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in full mode}
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    networks:
+      - psw-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+networks:
+  psw-net:
+    driver: bridge
+
+volumes:
+  silverbullet-data:
+  redis-data:

@@ -1,0 +1,59 @@
+# =====================================================
+# PSW (Power Strip Wheels) Docker Compose — SB 单独部署
+# =====================================================
+#
+# 适用方案：方案 3（简单版） & 方案 4（研发版）专用
+# 对应 INSTALL.md §1.3 + §1.4
+#
+# 仅启动 Silverbullet：
+#   - silverbullet   文档库（3000 端口）
+#
+# PSW 服务的两种可能位置：
+#   - 方案 3：本地直接 `python -m psw.mcp_stdio_server`（无 HTTP）
+#   - 方案 4：本地源码运行 `uvicorn psw.main:app`，opencode 通过 HTTP 调用
+#
+# 适用场景：
+#   - 个人开发 / 出差 / 离线场景
+#   - PSW 服务跑在本地电脑上，文档库跑在服务器上供多端共享
+#   - 不希望 / 无法在服务器跑完整 PSW + Redis
+#
+# 使用：
+#   1. 复制 .env.sb-only.example 为 .env
+#      cp .env.sb-only.example .env
+#   2. 填入 SILVERBULLET_PASSWORD（强随机）
+#   3. 启动：
+#      docker compose -f docker-compose.sb-only.yml up -d
+#   4. 验证：
+#      curl http://localhost:3000
+#
+# 详见 ../INSTALL.md §1.3 / §1.4 和 ./README.md#方案-3--4-sb-单独部署
+# =====================================================
+
+services:
+  # ---------- Silverbullet（方案 3 & 4 唯一组件）----------
+  silverbullet:
+    image: zefhemel/silverbullet:latest
+    container_name: psw_silverbullet
+    restart: unless-stopped
+    ports:
+      - "${SB_HOST_PORT:-3000}:3000"
+    volumes:
+      - silverbullet-data:/space
+    environment:
+      - SB_AUTH_USERNAME=${SILVERBULLET_USER:-admin}
+      - SB_AUTH_PASSWORD=${SILVERBULLET_PASSWORD:?SILVERBULLET_PASSWORD must be set}
+    networks:
+      - psw-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+networks:
+  psw-net:
+    driver: bridge
+
+volumes:
+  silverbullet-data:

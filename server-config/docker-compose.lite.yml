@@ -1,0 +1,114 @@
+# =====================================================
+# PSW (Power Strip Wheels) Docker Compose — 方案 2 轻量版
+# =====================================================
+#
+# 适用方案：服务器部署 PSW + Silverbullet 轻量版（不启用 Redis）
+# 对应 INSTALL.md §1.2 方案 2
+#
+# 启动组件：
+#   - psw            PSW 主服务（8000 端口）
+#   - silverbullet   文档库（3000 端口，必选）
+#
+# 不启动 Redis：
+#   - PSW 自动降级到 Silverbullet 文件缓存
+#   - REDIS_URL 必须留空
+#
+# 适用场景：
+#   - 个人/小团队使用
+#   - QPS 较低（< 100/s）
+#   - 不需要分布式 Session
+#   - 节省服务器资源
+#
+# 使用：
+#   1. 复制 .env.lite.example 为 .env
+#      cp .env.lite.example .env
+#   2. 填入真实值（SECRET_KEY / ADMIN_PASSWORD / SILVERBULLET_PASSWORD）
+#      **不要**填 REDIS_URL
+#   3. 启动：
+#      docker compose -f docker-compose.lite.yml up -d
+#   4. 验证：
+#      curl http://localhost:8000/psw/health
+#
+# 详见 ../INSTALL.md §1.2 和 ./README.md#方案-2-轻量版
+# =====================================================
+
+services:
+  # ---------- PSW 主服务 ----------
+  psw:
+    image: harbor.nnkcy.com/library/psw:latest
+    container_name: psw
+    restart: unless-stopped
+    ports:
+      - "${PSW_HOST_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      # 必选：JWT 鉴权（从 .env 读取）
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}
+      - ALGORITHM=${ALGORITHM:-HS256}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+
+      # 必选：Silverbullet 连接（同 compose 网络用服务名）
+      - SILVERBULLET_URL=${SILVERBULLET_URL:-http://silverbullet:3000}
+      - SILVERBULLET_USER=${SILVERBULLET_USER:-admin}
+      - SILVERBULLET_PASSWORD=${SILVERBULLET_PASSWORD:?SILVERBULLET_PASSWORD must be set}
+      - SILVERBULLET_EXTERNAL_URL=${SILVERBULLET_EXTERNAL_URL:-}
+      - SILVERBULLET_DEFAULT_PATH=${SILVERBULLET_DEFAULT_PATH:-psw/notes}
+
+      # 留空：Redis（方案 2 轻量版不启用，PSW 自动降级到 SB 文件缓存）
+      - REDIS_URL=
+
+      # 应用配置
+      - ROOT_PATH=${ROOT_PATH:-/psw}
+      - DEBUG=${DEBUG:-false}
+      - ADMIN_UI_ENABLED=${ADMIN_UI_ENABLED:-true}
+
+      # 初始管理员（首次启动自动建）
+      - ADMIN_ACCOUNT=${ADMIN_ACCOUNT:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-系统管理员}
+
+      # LLM 配置（MCP 工具的语义改写/抽取使用）
+      - LLM_PROVIDER=${LLM_PROVIDER:-anthropic}
+      - LLM_MODEL=${LLM_MODEL:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+    depends_on:
+      silverbullet:
+        condition: service_healthy
+    networks:
+      - psw-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/psw/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ---------- Silverbullet（必选）----------
+  silverbullet:
+    image: zefhemel/silverbullet:latest
+    container_name: psw_silverbullet
+    restart: unless-stopped
+    ports:
+      - "${SB_HOST_PORT:-3000}:3000"
+    volumes:
+      - silverbullet-data:/space
+    environment:
+      - SB_AUTH_USERNAME=${SILVERBULLET_USER:-admin}
+      - SB_AUTH_PASSWORD=${SILVERBULLET_PASSWORD:?SILVERBULLET_PASSWORD must be set}
+    networks:
+      - psw-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+networks:
+  psw-net:
+    driver: bridge
+
+volumes:
+  silverbullet-data:
