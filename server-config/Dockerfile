@@ -53,9 +53,10 @@ USER psw
 EXPOSE 8000
 
 # 健康检查（与 docker-compose.yml 中一致）
-# 注意：/health 挂在 app 根，不在 /api/v1/ 下；ROOT_PATH=/psw 时客户端访问 /psw/health
+# 注意：/health 挂在 app 根，不在 /api/v1/ 下；容器内访问永远不带 ROOT_PATH 前缀
+# （ROOT_PATH 仅用于反向代理场景的 OpenAPI 文档展示，不影响路由匹配）
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=5 \
-    CMD curl -f http://localhost:8000/psw/health || exit 1
+    CMD curl -f http://localhost:8000/health || exit 1
 
 # 启动 uvicorn
 # 注意：--app-dir src 让 "psw.main:app" 能被解析

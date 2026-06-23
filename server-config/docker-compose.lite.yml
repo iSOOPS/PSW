@@ -27,7 +27,7 @@
 #   3. 启动：
 #      docker compose -f docker-compose.lite.yml up -d
 #   4. 验证：
-#      curl http://localhost:8000/psw/health
+#      curl http://localhost:8000/health
 #
 # 详见 ../INSTALL.md §1.2 和 ./README.md#方案-2-轻量版
 # =====================================================
@@ -59,7 +59,8 @@ services:
       - REDIS_URL=
 
       # 应用配置
-      - ROOT_PATH=${ROOT_PATH:-/psw}
+      # ROOT_PATH 仅在反向代理场景（nginx 子路径转发）下设置；直连留空
+      - ROOT_PATH=${ROOT_PATH:-}
       - DEBUG=${DEBUG:-false}
       - ADMIN_UI_ENABLED=${ADMIN_UI_ENABLED:-true}
 
@@ -79,7 +80,7 @@ services:
     networks:
       - psw-net
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/psw/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
       timeout: 5s
       retries: 5

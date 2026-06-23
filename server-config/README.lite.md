@@ -65,7 +65,7 @@
                             ↓
 ┌─────────────────────────────────────────────────────────────┐
 │ 6. 验证                                                      │
-│    curl http://localhost:8000/psw/health                        │
+│    curl http://localhost:8000/health                        │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -176,20 +176,20 @@ psw_silverbullet    Up (healthy)        0.0.0.0:3000->3000/tcp
 
 ```bash
 # 健康检查
-curl http://localhost:8000/psw/health
+curl http://localhost:8000/health
 
 # 列出 MCP 工具
-curl -X POST http://localhost:8000/psw/api/v1/context/mcp \
+curl -X POST http://localhost:8000/api/v1/context/mcp \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 
 # 登录拿 token
-curl -X POST http://localhost:8000/psw/api/v1/auth/login \
+curl -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d "{\"account\":\"admin\",\"password\":\"$(grep ^ADMIN_PASSWORD= .env | cut -d= -f2)\"}"
 
 # 访问管理后台
-echo "http://$(hostname -I | awk '{print $1}'):8000/psw/admin.html"
+echo "http://$(hostname -I | awk '{print $1}'):8000/admin.html"
 ```
 
 ## 5. 运维快捷命令
@@ -258,7 +258,7 @@ docker compose -f docker-compose.full.yml up -d
 | --- | --- | --- |
 | `docker compose up` 报 `SECRET_KEY must be set` | `.env` 中 `SECRET_KEY` 仍是占位符 | 生成强随机值：`openssl rand -hex 32` |
 | `psw` 容器 `unhealthy` | SB 健康检查失败 | `docker compose logs psw` |
-| `tools/list` 返回空 | MCP 端点路由未生效 | 确认 `ROOT_PATH=/psw`，URL 必须是 `/psw/api/v1/context/mcp` |
+| `tools/list` 返回空 | URL 路径错（带了 `/psw` 前缀） | URL 必须是 `/api/v1/context/mcp`（不带 `/psw`）；直连时 ROOT_PATH 留空 |
 | 登录返回 401 | `ADMIN_PASSWORD` 与 `.env` 不一致 | 改 `.env` → `docker compose restart psw` |
 | 性能下降 / 缓存命中率低 | 单实例 SB 文件缓存达到上限 | 升级到方案 1 启用 Redis |
 

@@ -53,8 +53,8 @@
 ┌─────────────────────────────────────────────────────────────┐
 │ 6. 验证                                                     │
 │    docker compose -f docker-compose.full.yml ps              │
-│    curl http://localhost:8000/psw/health                       │
-│    访问 http://<PSW_HOST>:8000/psw/admin.html               │
+│    curl http://localhost:8000/health                       │
+│    访问 http://<PSW_HOST>:8000/admin.html               │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -131,7 +131,7 @@ vim .env
 
 关键项：
 - `PSW_HOST_PORT` / `SB_HOST_PORT` / `REDIS_HOST_PORT`：宿主机对外端口
-- `ROOT_PATH`：如部署在网关后面（`/psw`），否则留空
+- `ROOT_PATH`：仅反向代理（nginx 子路径转发）场景填写；直连留空。注意 ROOT_PATH 不影响路由匹配，客户端 URL 永远用实际路径（`/api/v1/...`、`/health`）
 - `ADMIN_UI_ENABLED`：是否启用管理后台（默认 true）
 - `LLM_*`：MCP 工具调用的 LLM 配置（语义改写/抽取）
 
@@ -179,20 +179,20 @@ psw_redis           Up (healthy)        0.0.0.0:6379->6379/tcp
 
 ```bash
 # 健康检查
-curl http://localhost:8000/psw/health
+curl http://localhost:8000/health
 
 # 列出 MCP 工具
-curl -X POST http://localhost:8000/psw/api/v1/context/mcp \
+curl -X POST http://localhost:8000/api/v1/context/mcp \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 
 # 登录拿 token
-curl -X POST http://localhost:8000/psw/api/v1/auth/login \
+curl -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d "{\"account\":\"admin\",\"password\":\"$(grep ^ADMIN_PASSWORD= .env | cut -d= -f2)\"}"
 
 # 访问管理后台
-echo "http://$(hostname -I | awk '{print $1}'):8000/psw/admin.html"
+echo "http://$(hostname -I | awk '{print $1}'):8000/admin.html"
 
 # 验证 Redis
 docker exec -it psw_redis redis-cli -a "$(grep ^REDIS_PASSWORD= .env | cut -d= -f2)" ping
@@ -255,7 +255,7 @@ cp .env backups/env-$(date +%Y%m%d).bak
 | `psw` 容器 `unhealthy` | SB / Redis 健康检查失败 | `docker compose logs psw` |
 | `redis` 容器 `unhealthy` | `REDIS_PASSWORD` 与 compose 不一致 | 检查 `.env` 中 `REDIS_PASSWORD` |
 | 登录返回 401 | `ADMIN_PASSWORD` 与 `.env` 不一致 | 改 `.env` → `docker compose restart psw` |
-| `tools/list` 返回空 | MCP 端点路由未生效 | 确认 `ROOT_PATH=/psw`，URL 必须是 `/psw/api/v1/context/mcp` |
+| `tools/list` 返回空 | URL 路径错（带了 `/psw` 前缀） | URL 必须是 `/api/v1/context/mcp`（不带 `/psw`）；直连时 ROOT_PATH 留空 |
 | `Connection refused` (远程访问) | 防火墙 / 端口未开放 | `sudo ufw allow 8000/tcp` |
 
 ## 7. 安全建议

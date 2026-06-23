@@ -592,7 +592,7 @@ MCP 客户端退出 → 发 SIGTERM → server 捕获信号 → sys.exit(0)
 
 | 场景 | 推荐模式 | 启动方式 |
 |---|---|---|
-| 多团队共享 PSW 平台 | **HTTP/SSE**（服务器） | `docker stack deploy -c docker-compose.yml apps_psw`，URL 例 `http://20.31.2.77/psw/api/v1/context/mcp` |
+| 多团队共享 PSW 平台 | **HTTP/SSE**（服务器） | `docker stack deploy -c docker-compose.yml apps_psw`，URL 例 `http://20.31.2.77/api/v1/context/mcp` |
 | 个人本地开发，无服务器 | **stdio**（本地） | MCP 客户端 `mcp.psw-local.command: [".venv/bin/python", "-m", "psw.mcp_stdio_server"]` |
 | 同时存在两种需求 | **双开** | 客户端配置同时配 `mcp.psw`（remote）与 `mcp.psw-local`（local），命名空间不冲突 |
 | 服务器不可达临时降级 | **stdio** | 临时将 `mcp.psw.enabled` 改 `false`，启用 `mcp.psw-local.enabled=true` |
@@ -602,7 +602,7 @@ MCP 客户端退出 → 发 SIGTERM → server 捕获信号 → sys.exit(0)
 **前提**：PSW 服务端已部署（运维/DevOps 通过 `docker stack deploy -c docker-compose.yml` 或裸机 `uvicorn psw.main:app` 启动）。
 
 客户端侧 5 步配置：
-1. MCP 客户端配置加 `mcp.psw: { type: "remote", url: "http://<PSW_HOST>/psw/api/v1/context/mcp" }`（参考 §13.2）
+1. MCP 客户端配置加 `mcp.psw: { type: "remote", url: "http://<PSW_HOST>/api/v1/context/mcp" }`（参考 §13.2）
 2. 客户端凭据目录（如 opencode 的 `~/.config/opencode/mcp/psw/`）创建
 3. `psw.env` 填 ADMIN 账号密码、PSW/Silverbullet URL
 4. 调 `login` 工具获取 JWT → 写 `psw-cache.json`
@@ -656,7 +656,7 @@ MCP 客户端退出 → 发 SIGTERM → server 捕获信号 → sys.exit(0)
 "mcp": {
   "psw": {
     "type": "remote",
-    "url": "http://<PSW_HOST>/psw/api/v1/context/mcp",
+    "url": "http://<PSW_HOST>/api/v1/context/mcp",
     "enabled": true,
     "oauth": false
   }
@@ -671,7 +671,7 @@ MCP 客户端退出 → 发 SIGTERM → server 捕获信号 → sys.exit(0)
 "mcp": {
   "psw": {
     "type": "remote",
-    "url": "http://<PSW_HOST>/psw/api/v1/context/mcp",
+    "url": "http://<PSW_HOST>/api/v1/context/mcp",
     "enabled": true
   },
   "psw-local": {
