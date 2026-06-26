@@ -5,8 +5,8 @@ PSW MCP stdio Server — 本地直连模式
 
 供 MCP 客户端（Claude Desktop / Cursor / Zed / opencode 等）
 以 stdio transport 方式直接 spawn 调用。
-通过 stdin/stdout 与 AI 客户端通信，共享 tools.py 的 4 个工具
-（login / md_query / md_delete / md_upsert，v3.0 重构后）。
+通过 stdin/stdout 与 AI 客户端通信，共享 tools.py 的 3 个工具
+（md_query / md_delete / md_upsert，apiKey 鉴权重构后）。
 无需 uvicorn、无需 HTTP 桥接，零网络栈。
 
 启动: python -m psw.mcp_stdio_server
@@ -27,18 +27,25 @@ from psw.config import settings
 from psw.mcp.tools import MCP_TOOLS, ToolNotFoundError, call_tool
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=getattr(logging, settings.LOG_LEVEL_DEFAULT, logging.INFO),
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
+
+for noisy in ("httpx", "httpcore", "urllib3", "asyncio"):
+    logging.getLogger(noisy).setLevel(
+        getattr(logging, settings.LOG_LEVEL_HTTPX, logging.WARNING)
+    )
+
 logger = logging.getLogger("psw.mcp.stdio")
+logger.setLevel(getattr(logging, settings.LOG_LEVEL_STDIO, logging.INFO))
 
 server = Server("psw-mcp-local")
 
 
 @server.list_tools()
 async def handle_list_tools() -> list[Tool]:
-    """返回 4 个工具的 schema（直接复用 HTTP 模式）。"""
+    """返回 3 个工具的 schema（直接复用 HTTP 模式）。"""
     logger.info("tools/list requested, returning %d tools", len(MCP_TOOLS))
     return [
         Tool(
@@ -86,9 +93,7 @@ async def handle_call_tool(name: str, arguments: dict) -> CallToolResult:
 
 
 async def main() -> None:
-    """入口：校验 SECRET_KEY → 启动 stdio 循环"""
-    # lifespan 等价的硬性检查（无需 SB ping/Redis 初始化，stdio 模式按需懒加载）
-    settings.validate_secret_key()
+    """入口：启动 stdio 循环"""
     logger.info("PSW MCP stdio server starting (pid=%d)", os.getpid())
     logger.info("Tools available: %d", len(MCP_TOOLS))
 

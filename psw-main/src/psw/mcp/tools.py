@@ -3,15 +3,13 @@
 PSW MCP Tools — 工具注册与分发
 =====================================================
 
-只保留 4 个工具（v3 重构）：
-    1. login        授权（账号密码 → JWT）
-    2. md_query     查询 md 内容（mcp.md）
-    3. md_delete    删除 md 内容（mcp.md）
-    4. md_upsert    新增或更新 md 内容（mcp.md）— 合并了原 create + update
+3 个工具（v3.1 apiKey 重构）：
+    1. md_query     查询 md 内容（mcp.md）
+    2. md_delete    删除 md 内容（mcp.md）
+    3. md_upsert    新增或更新 md 内容（mcp.md）
 
 3 个 MD 工具共享 [检索步骤] + [执行步骤] 模式（见 psw.mcp.md.operations）。
-旧 22 个业务工具（项目/服务/清单/文档 CRUD + 搜索 + Silverbullet + call_llm）已下线
-——这些功能在 REST API 中仍然可用，admin HTML 已经完整支持。
+鉴权方式：apiKey header（HTTP 模式自动注入）/ arguments.api_key（stdio 模式显式传参）。
 
 注意：MD 操作的 import 在 handler 函数内做（避免 mcp.md ↔ mcp.tools 循环依赖）。
 """
@@ -20,37 +18,14 @@ import json
 import logging
 from typing import Any, Dict, List, Optional
 
-from psw.config import settings
-from psw.auth.jwt_handler import verify_token, create_access_token
-from psw.repositories.repositories import UserRepository
 from psw.models.silverbullet_models import User
-from datetime import timedelta
 
 logger = logging.getLogger(__name__)
 
 
-# ==================== 工具 schema（4 个） ====================
+# ==================== 工具 schema（3 个） ====================
 
 MCP_TOOLS: List[Dict[str, Any]] = [
-    {
-        "name": "login",
-        "description": "账号密码登录获取 JWT Token。后续所有工具调用必须在 arguments 中传入 token。",
-        "annotations": {
-            "title": "登录",
-            "readOnlyHint": False,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": False,
-        },
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "account": {"type": "string", "description": "登录账号（唯一标识，非用户名/昵称）", "minLength": 1},
-                "password": {"type": "string", "description": "密码（≥8 字符，满足强度要求）", "minLength": 8},
-            },
-            "required": ["account", "password"],
-        },
-    },
     {
         "name": "md_query",
         "description": (
@@ -69,7 +44,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "token": {"type": "string", "description": "JWT 认证令牌（通过 login 获取）"},
+                "api_key": {"type": "string", "description": "PSW 授权 apiKey"},
                 "path": {
                     "type": "string",
                     "description": "文档路径：项目/业务类型/清单（项目名小写英文数字下划线，业务类型+清单名自由）",
@@ -103,7 +78,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                     "maximum": 1.0,
                 },
             },
-            "required": ["token", "path"],
+            "required": ["api_key", "path"],
         },
     },
     {
@@ -123,7 +98,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "token": {"type": "string", "description": "JWT 认证令牌"},
+                "api_key": {"type": "string", "description": "PSW 授权 apiKey"},
                 "path": {
                     "type": "string",
                     "description": "文档路径：项目/业务类型/清单",
@@ -135,7 +110,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                     "minLength": 1,
                 },
             },
-            "required": ["token", "path", "source_path"],
+            "required": ["api_key", "path", "source_path"],
         },
     },
     {
@@ -148,6 +123,9 @@ MCP_TOOLS: List[Dict[str, Any]] = [
             "1 个 → 算法匹配（标题 60% + 标签 40%，阈值 90%）："
             "满足相似度 → LLM 参考旧 md 改写，语义合并式覆盖；"
             "不满足 → 删除原 md + LLM 抽取新内容 + 写入新 md（新 id）。"
+            "auto-create 时，调用方可通过 project_name_cn / project_description / "
+            "service_description / manifest_description 提供新节点的元数据；"
+            "manifest.file_path 由服务端按 path 同形自动生成。"
         ),
         "annotations": {
             "title": "新增或更新 MD",
@@ -159,7 +137,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "token": {"type": "string", "description": "JWT 认证令牌"},
+                "api_key": {"type": "string", "description": "PSW 授权 apiKey"},
                 "path": {
                     "type": "string",
                     "description": "文档路径：项目/业务类型/清单",
@@ -194,8 +172,28 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                     "minimum": 0.0,
                     "maximum": 1.0,
                 },
+                "project_name_cn": {
+                    "type": "string",
+                    "description": "项目中文名（可选，仅在 auto-create 新建 project 时使用）",
+                    "maxLength": 128,
+                },
+                "project_description": {
+                    "type": "string",
+                    "description": "项目描述（可选，仅在 auto-create 新建 project 时使用）",
+                    "maxLength": 1000,
+                },
+                "service_description": {
+                    "type": "string",
+                    "description": "服务/业务类型描述（可选，仅在 auto-create 新建 service 时使用）",
+                    "maxLength": 1000,
+                },
+                "manifest_description": {
+                    "type": "string",
+                    "description": "清单描述（可选，仅在 auto-create 新建 manifest 时使用）；清单的 file_path 由服务端按 path 同形自动生成",
+                    "maxLength": 1000,
+                },
             },
-            "required": ["token", "path", "title", "content"],
+            "required": ["api_key", "path", "title", "content"],
         },
     },
 ]
@@ -203,108 +201,31 @@ MCP_TOOLS: List[Dict[str, Any]] = [
 
 # ==================== 鉴权 ====================
 
-# 需要 token 的工具集合（在 server.py 的 _inject_auth_token 中使用）
+# 需要 apiKey 的工具集合（在 server.py 的 _inject_api_key 中使用）
 AUTH_REQUIRED_TOOLS = {"md_query", "md_delete", "md_upsert"}
 
 
-async def _verify_token_and_get_user(token: str) -> Optional[User]:
-    from psw.config import settings as _s
-    payload = verify_token(token)
-    if not payload:
-        logger.warning(
-            f"[_verify_token] verify_token returned None for token={token[:20]}... "
-            f"key_len={len(_s.SECRET_KEY)} alg={_s.ALGORITHM}"
-        )
-        return None
-    user_id = payload.get("sub")
-    if not user_id:
-        return None
-    # 与 REST 鉴权链路对齐：token 必须仍存在于缓存中（登出后会失效）
-    # cache 不可用时（backend=None）跳过严格校验，由 JWT 验证兜底
-    from psw.cache.redis_cache import get_cache_manager
-    try:
-        cache_manager = await get_cache_manager()
-        cached_token = await cache_manager.get_token(int(user_id))
-        if cached_token is not None and cached_token != token:
-            logger.warning(f"[_verify_token] token invalidated for user_id={user_id}")
-            return None
-    except Exception as e:
-        logger.warning(f"[_verify_token] cache check failed (non-fatal): {e}")
-
-    user_repo = UserRepository()
-    user_data = await user_repo.get_by_id(int(user_id))
-    if not user_data:
-        logger.warning(f"[_verify_token] user_id={user_id} not found in users.json")
-        return None
-    user = User.from_dict(user_data)
-    if not user.is_active:
-        return None
-    return user
+async def _verify_apikey_and_get_user(api_key: str) -> Optional[User]:
+    from psw.services.user_service import UserService
+    service = UserService()
+    return await service.authenticate_by_api_key(api_key)
 
 
-async def _require_user(token: Optional[str]) -> User:
-    if not token:
-        raise ValueError("token is required for this operation")
-    user = await _verify_token_and_get_user(token)
+async def _require_user(api_key: Optional[str]) -> User:
+    if not api_key:
+        raise ValueError("api_key is required for this operation")
+    user = await _verify_apikey_and_get_user(api_key)
     if not user:
-        raise ValueError("invalid or expired token")
+        raise ValueError("invalid or inactive api_key")
     return user
 
 
 # ==================== 工具 handler ====================
 
-async def call_login(args: Dict[str, Any]) -> str:
-    account = (args.get("account") or "").strip()
-    password = args.get("password") or ""
-    if not account or not password:
-        raise ValueError("account and password are required")
-
-    from psw.services.user_service import UserService
-    svc = UserService()
-    user = await svc.get_user_by_account(account)
-    if not user:
-        raise ValueError("invalid account or password")
-    if not user.is_active:
-        raise ValueError("user is inactive")
-
-    if not svc.verify_password(password, user.password):
-        raise ValueError("invalid account or password")
-
-    access_token = create_access_token(
-        # sub claim 必须是字符串（PyJWT 严格校验），str(id) 后 _verify_token 再 int()
-        data={"sub": str(user.id), "account": user.account},
-        expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
-    )
-
-    # 与 REST 鉴权链路对齐：login 后写入 token cache，后续 _verify_token 才能通过
-    # cache 不可用时非致命（fallback 走 JWT 验证），但有 cache 时严格匹配
-    try:
-        from psw.cache.redis_cache import get_cache_manager
-        cache_manager = await get_cache_manager()
-        await cache_manager.set_token(user.id, access_token)
-    except Exception as e:
-        logger.warning(f"[MCP login] cache set_token failed (non-fatal): {e}")
-
-    return json.dumps(
-        {
-            "access_token": access_token,
-            "token_type": "bearer",
-            "user": {
-                "id": user.id,
-                "account": user.account,
-                "username": user.username,
-                "is_superuser": user.is_superuser,
-            },
-        },
-        ensure_ascii=False,
-    )
-
-
 async def call_md_query(args: Dict[str, Any]) -> str:
-    token = args.get("token")
-    user = await _require_user(token)
+    api_key = args.get("api_key")
+    user = await _require_user(api_key)
 
-    # 局部 import：避免 mcp.md → mcp.tools 循环依赖
     from psw.mcp.md import MDQuery, parse_md_path
 
     path = args.get("path") or ""
@@ -325,10 +246,9 @@ async def call_md_query(args: Dict[str, Any]) -> str:
 
 
 async def call_md_delete(args: Dict[str, Any]) -> str:
-    token = args.get("token")
-    user = await _require_user(token)
+    api_key = args.get("api_key")
+    user = await _require_user(api_key)
 
-    # 局部 import：避免 mcp.md → mcp.tools 循环依赖
     from psw.mcp.md import MDDelete, parse_md_path
 
     path = args.get("path") or ""
@@ -349,10 +269,9 @@ async def call_md_delete(args: Dict[str, Any]) -> str:
 
 
 async def call_md_upsert(args: Dict[str, Any]) -> str:
-    token = args.get("token")
-    user = await _require_user(token)
+    api_key = args.get("api_key")
+    user = await _require_user(api_key)
 
-    # 局部 import：避免 mcp.md → mcp.tools 循环依赖
     from psw.mcp.md import MDUpsert, parse_md_path
 
     path = args.get("path") or ""
@@ -376,6 +295,10 @@ async def call_md_upsert(args: Dict[str, Any]) -> str:
         source_path=args.get("source_path"),
         threshold=float(args.get("threshold", 0.90)),
         owner_id=user.id,
+        project_name_cn=args.get("project_name_cn"),
+        project_description=args.get("project_description"),
+        service_description=args.get("service_description"),
+        manifest_description=args.get("manifest_description"),
     )
     result["_user_id"] = user.id
     return json.dumps(result, ensure_ascii=False)
@@ -391,7 +314,6 @@ class ToolNotFoundError(ValueError):
 
 
 TOOL_HANDLERS: Dict[str, Any] = {
-    "login": call_login,
     "md_query": call_md_query,
     "md_delete": call_md_delete,
     "md_upsert": call_md_upsert,

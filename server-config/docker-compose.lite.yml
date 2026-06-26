@@ -22,7 +22,7 @@
 # 使用：
 #   1. 复制 .env.lite.example 为 .env
 #      cp .env.lite.example .env
-#   2. 填入真实值（SECRET_KEY / ADMIN_PASSWORD / SILVERBULLET_PASSWORD）
+#   2. 填入真实值（PSW_ADMIN_API_KEY / SILVERBULLET_PASSWORD）
 #      **不要**填 REDIS_URL
 #   3. 启动：
 #      docker compose -f docker-compose.lite.yml up -d
@@ -43,10 +43,8 @@ services:
     env_file:
       - .env
     environment:
-      # 必选：JWT 鉴权（从 .env 读取）
-      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}
-      - ALGORITHM=${ALGORITHM:-HS256}
-      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+      # 必选：apiKey 鉴权
+      - PSW_ADMIN_API_KEY=${PSW_ADMIN_API_KEY:?PSW_ADMIN_API_KEY must be set}
 
       # 必选：Silverbullet 连接（同 compose 网络用服务名）
       - SILVERBULLET_URL=${SILVERBULLET_URL:-http://silverbullet:3000}
@@ -63,11 +61,6 @@ services:
       - ROOT_PATH=${ROOT_PATH:-}
       - DEBUG=${DEBUG:-false}
       - ADMIN_UI_ENABLED=${ADMIN_UI_ENABLED:-true}
-
-      # 初始管理员（首次启动自动建）
-      - ADMIN_ACCOUNT=${ADMIN_ACCOUNT:-admin}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set}
-      - ADMIN_USERNAME=${ADMIN_USERNAME:-系统管理员}
 
       # LLM 配置（MCP 工具的语义改写/抽取使用）
       - LLM_PROVIDER=${LLM_PROVIDER:-anthropic}

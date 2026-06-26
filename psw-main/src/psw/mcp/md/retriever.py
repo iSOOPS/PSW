@@ -141,6 +141,11 @@ class MDRetriever:
         path: Optional[str],
         source_path: Optional[str] = None,
         auto_create_on_missing: bool = False,
+        *,
+        project_name_cn: Optional[str] = None,
+        project_description: Optional[str] = None,
+        service_description: Optional[str] = None,
+        manifest_description: Optional[str] = None,
     ) -> RetrievalResult:
         """
         执行 [检索步骤]。
@@ -151,6 +156,11 @@ class MDRetriever:
             auto_create_on_missing: 路径缺失时是否自动补全
                 - True:  create 操作使用，沿用已有值或用默认值创建缺失节点
                 - False: query / delete / update 使用，路径缺失直接返回
+            project_name_cn: 项目中文名（仅在补全新建 project 时使用）
+            project_description: 项目描述（仅在补全新建 project 时使用）
+            service_description: 服务描述（仅在补全新建 service 时使用）
+            manifest_description: 清单描述（仅在补全新建 manifest 时使用）；
+                manifest.file_path 由 retriever 内部按 path 同形自动生成
 
         Returns:
             RetrievalResult（可能 manifest=None / candidates=[]）
@@ -164,16 +174,22 @@ class MDRetriever:
                 logger.info(f"[MDRetriever] path incomplete, abort: {pc.missing_levels()}")
                 return result
             # 自动补全模式（create）：逐级查找/创建
-            await self._ensure_project(result)
+            await self._ensure_project(
+                result, name_cn=project_name_cn, description=project_description,
+            )
             if not pc.service:
                 # 用 project.name 作为默认 service 名（业务上不推荐，但允许）
                 # 实际上应当要求调用方传完整路径；这里只补一级
                 pc_service = f"{pc.project}-default"
-                await self._ensure_service(result, pc_service)
+                await self._ensure_service(
+                    result, pc_service, description=service_description,
+                )
                 pc = pc  # type: ignore
             if not pc.manifest:
                 pc_manifest = "default"
-                await self._ensure_manifest(result, pc_manifest)
+                await self._ensure_manifest(
+                    result, pc_manifest, description=manifest_description,
+                )
             # 重新标记 levels
             result.path = pc
         else:
@@ -184,11 +200,17 @@ class MDRetriever:
                 if not auto_create_on_missing:
                     return result
                 # 补全缺失级别
-                await self._ensure_project(result)
+                await self._ensure_project(
+                    result, name_cn=project_name_cn, description=project_description,
+                )
                 if not result.service:
-                    await self._ensure_service(result, pc.service)
+                    await self._ensure_service(
+                        result, pc.service, description=service_description,
+                    )
                 if not result.manifest:
-                    await self._ensure_manifest(result, pc.manifest)
+                    await self._ensure_manifest(
+                        result, pc.manifest, description=manifest_description,
+                    )
                 result.path = pc
 
         # 取 manifest 下的所有文档
@@ -303,7 +325,13 @@ class MDRetriever:
 
     # ---------- 内部：补全缺失节点 ----------
 
-    async def _ensure_project(self, result: RetrievalResult) -> None:
+    async def _ensure_project(
+        self,
+        result: RetrievalResult,
+        *,
+        name_cn: Optional[str] = None,
+        description: Optional[str] = None,
+    ) -> None:
         """保证 result.project 不为空。"""
         pc = result.path
         if not pc.project:
@@ -321,14 +349,20 @@ class MDRetriever:
         proj = await self.proj_service.create_project(
             name=pc.project,
             owner_id=1,
-            description=None,
-            name_cn=None,
+            description=description,
+            name_cn=name_cn,
             is_public=False,
         )
         result.project = proj
         result.auto_created["project"] = proj.id
 
-    async def _ensure_service(self, result: RetrievalResult, service_name: str) -> None:
+    async def _ensure_service(
+        self,
+        result: RetrievalResult,
+        service_name: str,
+        *,
+        description: Optional[str] = None,
+    ) -> None:
         """保证 result.service 不为空（service_type 默认 markdown=0）。"""
         if not result.project:
             raise ValueError("result.project must exist before _ensure_service")
@@ -340,7 +374,7 @@ class MDRetriever:
         svc = await self.svc_service.create_service(
             name=service_name,
             project_id=result.project.id,
-            description=None,
+            description=description,
             service_type=0,  # markdown
         )
         result.service = svc
@@ -354,8 +388,15 @@ class MDRetriever:
         )
         result.auto_created["service"] = svc.id
 
-    async def _ensure_manifest(self, result: RetrievalResult, manifest_name: str) -> None:
-        """保证 result.manifest 不为空（描述/路径/内容默认空）。"""
+    async def _ensure_manifest(
+        self,
+        result: RetrievalResult,
+        manifest_name: str,
+        *,
+        description: Optional[str] = None,
+    ) -> None:
+        """保证 result.manifest 不为空。description 可由调用方传入；
+        file_path 由 retriever 内部按 path 同形自动生成（与 path 逻辑一致）。"""
         if not result.service:
             raise ValueError("result.service must exist before _ensure_manifest")
         mfs = await self.mf_service.get_service_manifests(result.service.id)
@@ -363,11 +404,15 @@ class MDRetriever:
             if m.name == manifest_name:
                 result.manifest = m
                 return
+        # file_path 与 path 同形, 供 manifest 持久化时回填
+        auto_file_path = (
+            f"/{result.path.project}/{result.path.service}/{manifest_name}.md"
+        )
         mf = await self.mf_service.create_manifest(
             name=manifest_name,
             service_id=result.service.id,
-            description=None,
-            file_path=None,
+            description=description,
+            file_path=auto_file_path,
             content=None,
             file_type=FileScope.PROJECT,
         )

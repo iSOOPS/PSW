@@ -104,34 +104,6 @@ class SilverBulletCache:
             logger.warning(f"Failed to save users cache: {e}")
     
     # ──────────────────────────────────────────
-    # Token 操作
-    # ──────────────────────────────────────────
-    
-    async def set_token(self, user_id: int, token: str):
-        """存储用户 token"""
-        if not self._available:
-            return
-        self._tokens_cache[str(user_id)] = token
-        await self._save_tokens()
-    
-    async def get_token(self, user_id: int) -> Optional[str]:
-        """获取用户 token"""
-        if not self._available:
-            return None
-        return self._tokens_cache.get(str(user_id))
-    
-    async def delete_token(self, user_id: int) -> int:
-        """删除用户 token"""
-        if not self._available:
-            return 0
-        key = str(user_id)
-        if key in self._tokens_cache:
-            del self._tokens_cache[key]
-            await self._save_tokens()
-            return 1
-        return 0
-    
-    # ──────────────────────────────────────────
     # User 操作
     # ──────────────────────────────────────────
     

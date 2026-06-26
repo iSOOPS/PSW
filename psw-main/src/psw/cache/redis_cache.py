@@ -93,18 +93,6 @@ class RedisCache:
             logger.warning(f"Redis exists error: {e}")
             return False
 
-    async def set_token(self, user_id: int, token: str):
-        key = f"{settings.CACHE_TOKEN_PREFIX}{user_id}"
-        await self.set(key, token, settings.CACHE_TOKEN_TTL)
-
-    async def get_token(self, user_id: int) -> Optional[str]:
-        key = f"{settings.CACHE_TOKEN_PREFIX}{user_id}"
-        return await self.get(key)
-
-    async def delete_token(self, user_id: int) -> int:
-        key = f"{settings.CACHE_TOKEN_PREFIX}{user_id}"
-        return await self.delete(key)
-
     async def set_user(self, user_id: int, user_data: dict):
         key = f"{settings.CACHE_USER_PREFIX}{user_id}"
         await self.set(key, user_data, settings.CACHE_USER_TTL)
@@ -159,23 +147,6 @@ class CacheManager:
         elif self._backend == "silverbullet":
             return self._sb
         return None
-    
-    async def set_token(self, user_id: int, token: str):
-        backend = self._get_backend()
-        if backend:
-            await backend.set_token(user_id, token)
-    
-    async def get_token(self, user_id: int) -> Optional[str]:
-        backend = self._get_backend()
-        if backend:
-            return await backend.get_token(user_id)
-        return None
-    
-    async def delete_token(self, user_id: int) -> int:
-        backend = self._get_backend()
-        if backend:
-            return await backend.delete_token(user_id)
-        return 0
     
     async def set_user(self, user_id: int, user_data: dict):
         backend = self._get_backend()

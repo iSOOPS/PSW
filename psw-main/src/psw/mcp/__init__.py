@@ -13,7 +13,7 @@ mcp/ 是 PSW 项目中所有 MCP（Model Context Protocol）相关代码的稳�
     keywords.py         关键词管理（mcp.md 等业务用）
     md/                 MD 文件管理子模块
 
-对外暴露（被 main.py、mcp_stdio_server.py、admin.html 等使用）:
+对外暴露（被 main.py、mcp_stdio_server.py、管理后台等使用）:
     context_router      FastAPI APIRouter（/api/v1/context/{mcp,sse,tools,...}）
     start_background_tasks  lifespan 启动入口
     MCP_TOOLS           工具 schema 列表

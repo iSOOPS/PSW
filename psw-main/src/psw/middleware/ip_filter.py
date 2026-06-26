@@ -1,6 +1,19 @@
 import ipaddress
+import os
 from fastapi import Request, HTTPException, status
 from typing import List, Set
+
+
+def _resolve_enabled() -> bool:
+    """
+    IP 过滤开关（默认关闭）。
+
+    环境变量 IP_FILTER_ENABLED:
+    - true  / 1  / yes → 开启白名单过滤（拒绝名单外的 IP）
+    - false / 0  / no  → 关闭（所有 IP 放行，调试 / 海外部署友好）
+    """
+    raw = os.getenv("IP_FILTER_ENABLED", "false").strip().lower()
+    return raw in ("true", "1", "yes")
 
 
 ALLOWED_IP_RANGES: List[str] = [
@@ -104,24 +117,28 @@ def is_ip_allowed(client_ip: str) -> bool:
 
 
 async def ip_filter_middleware(request: Request, call_next):
-    """IP 过滤中间件 - 禁止境外 IP 访问"""
+    """IP 过滤中间件 - 默认关闭；启用后拒绝非白名单 IP（境外 IP）。"""
     
+    if not _resolve_enabled():
+        # 关闭时直接放行（零开销）
+        return await call_next(request)
+
     path = request.url.path
-    
+
     if path in EXEMPT_PATHS:
         response = await call_next(request)
         return response
-    
+
     if path.startswith("/docs") or path.startswith("/redoc"):
         response = await call_next(request)
         return response
-    
+
     client_ip = request.client.host if request.client else "unknown"
-    
+
     forwarded_for = request.headers.get("X-Forwarded-For")
     if forwarded_for:
         client_ip = forwarded_for.split(",")[0].strip()
-    
+
     real_ip = request.headers.get("X-Real-IP")
     if real_ip:
         client_ip = real_ip.strip()

@@ -1,12 +1,11 @@
 """
 =====================================================
-MD 业务服务：4 个核心操作
+MD 业务服务：3 个核心操作
 =====================================================
 
 - MDQuery  : 查询 md 内容
-- MDCreate : 新增 md 内容
 - MDDelete : 删除 md 内容
-- MDUpdate : 更新 md 内容
+- MDUpsert : 新增或更新 md 内容（合并 create + update）
 
 每个操作内部都先调 MDRetriever.retrieve() 走 [检索步骤]，
 再走各自的 [执行步骤]。所有操作共享同一套：
@@ -592,82 +591,44 @@ class MDUpsert:
 
         scope: str = FileScope.PROJECT,
 
+        project_name_cn: Optional[str] = None,
+
+        project_description: Optional[str] = None,
+
+        service_description: Optional[str] = None,
+
+        manifest_description: Optional[str] = None,
+
     ) -> Dict[str, Any]:
 
         # [检索步骤]
-
+        # 关键修复: md_upsert 必须支持自动建链(项目/业务类型/清单)。
+        # 之前传 auto_create_on_missing=False 导致完整路径但 manifest 不存在时
+        # 直接返回 path not found,无法进入下面 auto-create 分支。
+        # 现在直接传 True,由 MDRetriever 负责补全缺失的 project/service/manifest。
         result = await self.retriever.retrieve(
-
             path=path,
-
             source_path=source_path,
-
-            auto_create_on_missing=False,
-
+            auto_create_on_missing=True,
+            project_name_cn=project_name_cn,
+            project_description=project_description,
+            service_description=service_description,
+            manifest_description=manifest_description,
         )
-
-        # path 不存在 / 不完整 → 直接报"查询不到"
-
-        if not result.has_target():
-
-            return {
-
-                "upserted": False,
-
-                "reason": "path not found",
-
-                "missing_levels": result.path.missing_levels(),
-
-            }
 
         candidates = _candidates_from_result(result)
 
-        # [执行步骤-创建]：0 个候选 → 走 auto-create + 创建
-
+        # [执行步骤-创建]:0 个候选 → manifest 是新建的或原本就空 → 创建新 md
         if not candidates:
-
-            # 重新调一次 retrieve，这次开 auto_create
-
-            auto_result = await self.retriever.retrieve(
-
-                path=path,
-
-                source_path=source_path,
-
-                auto_create_on_missing=True,
-
-            )
-
-            if not auto_result.has_target():
-
-                return {
-
-                    "upserted": False,
-
-                    "reason": "failed to ensure complete path (auto-create failed)",
-
-                    "auto_created": auto_result.auto_created,
-
-                }
-
             return await self._create_new(
-
                 path=path,
-
-                result=auto_result,
-
+                result=result,
                 title=title,
-
                 content=content,
-
                 tags=tags or [],
-
                 source_path=source_path,
-
                 owner_id=owner_id,
-
                 scope=scope,
-
             )
 
         # [执行步骤-匹配]：1 个候选 → 算法匹配 → 走覆盖/重建

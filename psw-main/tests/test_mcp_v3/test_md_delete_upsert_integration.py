@@ -64,6 +64,9 @@ def _make_mock_services(data: Dict[str, Any]):
 
     proj_svc = MagicMock()
     proj_svc.repo.filter_by = AsyncMock(return_value=[project_dict])
+    # auto-create 路径会调 proj_service.create_project
+    from psw.models.silverbullet_models import Project as _Project
+    proj_svc.create_project = AsyncMock(return_value=_Project.from_dict(project_dict))
 
     svc_svc = MagicMock()
     svc_svc.get_project_services = AsyncMock(return_value=[service_obj])
@@ -230,22 +233,26 @@ class TestMDUpsert:
         assert result["document"]["title"] == "New Doc"
 
     @pytest.mark.asyncio
-    async def test_create_path_not_found(self, monkeypatch):
-        """path 完全不存在（project 都没有）→ 报 path not found。"""
+    async def test_create_path_auto_create_entire_chain(self, monkeypatch):
+        """v3.1.0 auto_create：path 完全不存在（project 都没有）→ 自动创建 project+service+manifest → action=created。"""
         from psw.mcp.md import MDUpsert
         data = _make_docs()
+        data["docs"] = {}
         services = _make_mock_services(data)
         services["proj_svc"].repo.filter_by = AsyncMock(return_value=[])
         _patch_services(monkeypatch, services)
 
-        op = MDUpsert()
-        result = await op.execute(
-            path="nonexistent/notes/api",
-            title="x", content="x",
-            source_path="/x.py",
-        )
-        assert result["upserted"] is False
-        assert result["reason"] == "path not found"
+        with patch("psw.mcp.md.operations.llm_organize_markdown", AsyncMock(return_value={})):
+            op = MDUpsert()
+            result = await op.execute(
+                path="nonexistent/notes/api",
+                title="Brand New Doc",
+                content="# Brand new",
+                source_path="/x.py",
+            )
+        assert result["upserted"] is True
+        assert result["action"] == "created"
+        assert "project" in result["auto_created"]
 
     # ---------- 匹配路径：候选数 = 1 + 算法命中 ----------
 

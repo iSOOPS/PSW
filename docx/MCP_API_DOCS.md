@@ -1,6 +1,6 @@
 # PSW MCP 接口文档
 
-> **文档定位**：本文档是 PSW **MCP 协议层** 的完整接口参考，包含 4 个工具的 schema、调用示例、错误处理、协议细节。
+> **文档定位**：本文档是 PSW **MCP 协议层** 的完整接口参考，包含 3 个工具的 schema、调用示例、错误处理、协议细节。
 > **配套文档**：
 > - 设计 / 架构 / 存储 / 安全 → [`PSW_DESIGN.md`](./PSW_DESIGN.md)
 > - 安装 / 部署 / opencode 接入 → [`../INSTALL.md`](../INSTALL.md)
@@ -17,7 +17,10 @@
 ## 变更记录
 
 > **v3.0 重构版**（2026-06-14） + **v3.0.1 清理版**（2026-06-15）
-> JSON-RPC 2.0 / MCP `2024-11-05` · 端点 `POST /api/v1/context/mcp` · **4 个工具**
+> JSON-RPC 2.0 / MCP `2024-11-05` · 端点 `POST /api/v1/context/mcp` · **3 个工具**
+>
+> **v3.1 变更**：
+> 1. **鉴权体系重构**：JWT 签发/校验废除，改为 apiKey header 鉴权（`apiKey: <key>`）。MCP 工具从 4 个减为 3 个（删除 `login` 工具）。环境变量新增 `PSW_ADMIN_API_KEY`（服务端）和 `PSW_API_KEY`（客户端），废除 `SECRET_KEY` / `ALGORITHM` / `ACCESS_TOKEN_EXPIRE_MINUTES` / `ADMIN_ACCOUNT` / `ADMIN_PASSWORD`。
 >
 > **v3.0.1 变更**：
 > 1. **stdio 模式崩溃修复**：`config.py::validate_secret_key()` 所有错误/警告 `print(...)` 改用 `file=sys.stderr` 输出，避免 banner 字符串污染 JSON-RPC 流。
@@ -25,7 +28,7 @@
 > 3. **`mcp_stdio_server.py` 行数**：实际 115 行（§11.1 中"91 行"为 v2.1.2 时代数据，已修正）。
 >
 > **重大变更（相对 v2.1.x）**：
-> 1. **工具集从 28 → 4 个**：精简为 `login + md_query + md_delete + md_upsert`。旧 22 个业务 CRUD 工具（项目/服务/清单/文档 CRUD + 搜索 + Silverbullet + call_llm）已下线 → 这些能力在 REST API + admin.html 中仍然可用。
+> 1. **工具集从 28 → 3 个**：精简为 `md_query + md_delete + md_upsert`。旧 22 个业务 CRUD 工具（项目/服务/清单/文档 CRUD + 搜索 + Silverbullet + call_llm）已下线 → 这些能力在 REST API + 管理后台 中仍然可用。
 > 2. **目录 `project_context/` → `mcp/`**：顶层更名。`mcp/` 是 MCP 相关代码的稳定容器，未来新增 mcp 接口（如 timeline / config）也放在这里作为 `mcp/<name>/` 子包。
 > 3. **MD 子模块 `mcp/md/`**：拆出 `path_parser`（路径解析）/ `matcher`（相似度算法）/ `retriever`（[检索步骤]）/ `operations`（[执行步骤] query/upsert/delete）四层独立模块，职责单一、可单独测试。
 > 4. **LLM 抽象升级 `mcp/llm_controller.py`**：从旧 `mcp/llm.py` 的直 HTTP 客户端重构为基于 **LangChain BaseChatModel** 的统一抽象（支持 Anthropic / OpenAI / OpenAI-兼容三方），自动 Token 计量落 `LLMUsageLogRepository`（admin UI 可查）。
@@ -65,72 +68,40 @@
 
 ## 认证
 
-| 工具 | 是否需要 token |
+| 工具 | 是否需要 api_key |
 |---|---|
-| `login` | 否（本身是登录接口） |
 | `md_query` | ✅ 必填 |
 | `md_delete` | ✅ 必填 |
 | `md_upsert` | ✅ 必填 |
 
 `AUTH_REQUIRED_TOOLS = {"md_query", "md_delete", "md_upsert"}` 在 `mcp/tools.py` 定义。
 
-**Token 注入方式**：
+**apiKey 注入方式**：
 
 | 模式 | 说明 |
 |---|---|
-| **HTTP Header** | `Authorization: Bearer <token>` — `_inject_auth_token()` 自动注入到 `tools/call.arguments.token` |
-| **stdio 参数** | `arguments.token` 字段（无 Header 通道，必须参数传） |
+| **HTTP Header** | `apiKey: <key>` — `_inject_auth_token()` 自动注入到 `tools/call.arguments.api_key` |
+| **stdio 参数** | `arguments.api_key` 字段（无 Header 通道，必须参数传） |
 
-`MCP SDK 1.27` 在 stdio 模式的 `call_tool` 入口强制 schema 校验 —— `token` 标了 `required`，缺失会直接 `InvalidParams` 拒绝，业务层不会触发。
+`MCP SDK 1.27` 在 stdio 模式的 `call_tool` 入口强制 schema 校验 —— `api_key` 标了 `required`，缺失会直接 `InvalidParams` 拒绝，业务层不会触发。
 
-**获取 Token**：调用 `login` 工具传入 `account` + `password`（账号密码登录，JWT 签发同 REST 登录链路）。
+**apiKey 配置**：服务端在 `.env` 中设置 `PSW_ADMIN_API_KEY`，客户端在 `psw.env` 中设置 `PSW_API_KEY`，两者值必须一致。
 
 ---
 
 ## 工具速查
 
-> 工具顺序与 `src/psw/mcp/tools.py::MCP_TOOLS` 注册顺序一致，共 **4 个**。
+> 工具顺序与 `src/psw/mcp/tools.py::MCP_TOOLS` 注册顺序一致，共 **3 个**。
 
 | # | 工具 | 认证 | 用途 |
 |---|---|---|---|
-| 1 | `login` | — | 账号密码登录获取 JWT |
-| 2 | `md_query` | ✅ | 查询 md 内容（路径定位 + 算法/LLM 相似度匹配） |
-| 3 | `md_delete` | ✅ | 删除 md 内容（按 source_path 在 manifest 内唯一定位） |
-| 4 | `md_upsert` | ✅ | 新增或更新 md 内容（合并 create + update，LLM 整理/改写） |
+| 1 | `md_query` | ✅ | 查询 md 内容（路径定位 + 算法/LLM 相似度匹配） |
+| 2 | `md_delete` | ✅ | 删除 md 内容（按 source_path 在 manifest 内唯一定位） |
+| 3 | `md_upsert` | ✅ | 新增或更新 md 内容（合并 create + update，LLM 整理/改写） |
 
 ---
 
 ## 工具详情
-
-### `login`
-
-| 参数 | 类型 | 必填 |
-|---|---|---|
-| `account` | string | ✅ |
-| `password` | string | ✅ |
-
-**业务链路**：
-1. 校验 account / password 非空
-2. `UserService.authenticate`（走 `bcrypt.checkpw`）
-3. `jwt.encode` 生成 token（payload: `sub`=user_id(str) / `account` / `exp`）
-4. 过期时间由 `settings.ACCESS_TOKEN_EXPIRE_MINUTES` 控制（默认 1440 分钟 = 24h）
-
-**响应**：
-
-```json
-{
-  "access_token": "eyJ...",
-  "token_type": "bearer",
-  "user": {
-    "id": 1,
-    "account": "admin",
-    "username": "系统管理员",
-    "is_superuser": true
-  }
-}
-```
-
----
 
 ### `md_query`
 
@@ -139,7 +110,7 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `token` | string | ✅ | — | JWT 认证令牌 |
+| `api_key` | string | ✅ | — | apiKey 鉴权令牌 |
 | `path` | string | ✅ | — | 文档路径：`project/service/manifest` |
 | `title` | string | ❌ | — | 标题（用于相似度匹配） |
 | `tags` | string[] | ❌ | `[]` | 标签列表（用于相似度匹配） |
@@ -210,7 +181,7 @@
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `token` | string | ✅ | JWT 认证令牌 |
+| `api_key` | string | ✅ | apiKey 鉴权令牌 |
 | `path` | string | ✅ | 文档路径（精确到 manifest） |
 | `source_path` | string | ✅ | 在 manifest 内唯一定位 md |
 
@@ -254,7 +225,7 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `token` | string | ✅ | — | JWT 认证令牌 |
+| `api_key` | string | ✅ | — | apiKey 鉴权令牌 |
 | `path` | string | ✅ | — | 文档路径 |
 | `title` | string | ✅ | — | 标题（用于算法匹配 + 创建） |
 | `content` | string | ✅ | — | md 全文内容 |
@@ -348,7 +319,7 @@
 
 ```http
 POST /api/v1/context/mcp
-Authorization: Bearer <token>
+apiKey: <key>
 Content-Type: application/json
 
 {
@@ -391,12 +362,12 @@ data: {"sessionId":"<uuid>","uri":"/api/v1/context/mcp"}
 
 ```json
 [
-  { "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "login", "arguments": { "account": "admin", "password": "..." } } },
-  { "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "md_query", "arguments": { "path": "psw/notes/api" } } }
+  { "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "md_query", "arguments": { "api_key": "<key>", "path": "psw/notes/api-reference" } } },
+  { "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "md_query", "arguments": { "api_key": "<key>", "path": "psw/notes/api" } } }
 ]
 ```
 
-> HTTP 模式下 `_inject_auth_token` 会自动给所有需要 token 的 `tools/call` 注入 `Authorization` Header 中的 token。
+> HTTP 模式下 `_inject_auth_token` 会自动给所有需要 api_key 的 `tools/call` 注入 `apiKey` Header 中的值。
 
 ### stdio 模式
 
@@ -420,7 +391,7 @@ MCP 客户端（Claude Desktop / Cursor / Zed / opencode 等）以 `type: "local
 }
 ```
 
-> stdio 模式下 token **必须**通过 `arguments.token` 参数传递（无 Header 通道）。
+> stdio 模式下 api_key **必须**通过 `arguments.api_key` 参数传递（无 Header 通道）。
 
 ---
 
@@ -491,8 +462,8 @@ User ──< user_projects >── Project
 | `SILVERBULLET_BASE_TIMEOUT` | 基础 HTTP 超时（秒） | `60` |
 | `SILVERBULLET_TIMEOUT_PER_MB` | 每 MB 额外超时（秒） | `10` |
 | `SILVERBULLET_DATA_DIR` | Repository JSON 数据目录 | `/psw-data` |
-| `SECRET_KEY` | JWT 密钥（≥32 字符，弱值拒绝） | — 必填 |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | Token 过期（分钟） | `1440` (24h) |
+| `PSW_ADMIN_API_KEY` | 服务端管理 apiKey（≥16 字符，弱值拒绝） | — 必填 |
+| `PSW_API_KEY` | 客户端 apiKey（必须与 PSW_ADMIN_API_KEY 一致） | — 客户端必填 |
 | `LLM_PROVIDER` | LLM 提供方 | `openai` |
 | `LLM_MODEL` | LLM 模型 | `gpt-4o` |
 | `LLM_API_KEY` | LLM API Key | — |
@@ -515,13 +486,13 @@ User ──< user_projects >── Project
 |---|---|---|
 | 启动方式 | `uvicorn psw.main:app` | `python -m psw.mcp_stdio_server` |
 | 传输 | HTTP POST + SSE（可选） | stdin/stdout JSON-RPC |
-| 启动耗时 | 2-5s（lifespan 跑 SB ping + admin 创建 + 缓存初始化） | < 0.5s（仅 SECRET_KEY 校验） |
+| 启动耗时 | 2-5s（lifespan 跑 SB ping + admin 创建 + 缓存初始化） | < 0.5s（仅 apiKey 校验） |
 | 端口 | 8000（可配） | 无 |
 | 进程生命周期 | Docker / 进程管理器 | MCP 客户端会话跟随（spawn → SIGTERM 退出） |
 | 业务代码共享 | 共享 `tools.py::call_tool()` | 共享 `tools.py::call_tool()` |
-| 工具集 | 4 个 | **同一 4 个**（直接复用 `MCP_TOOLS`） |
+| 工具集 | 3 个 | **同一 3 个**（直接复用 `MCP_TOOLS`） |
 | 工具 schema 校验 | 路由层（无 schema 强制） | **MCP SDK 1.27 在 `call_tool` 入口强制**（required 字段缺失会 `InvalidParams` 拒绝） |
-| Token 注入 | Header `Authorization: Bearer <token>`（`server.py::_inject_auth_token`） | 参数传递 `arguments.token`（无 Header 通道） |
+| apiKey 注入 | Header `apiKey: <key>`（`server.py::_inject_auth_token`） | 参数传递 `arguments.api_key`（无 Header 通道） |
 
 ### 11.2 启动
 
@@ -535,7 +506,7 @@ PYTHONPATH=src ./.venv/bin/python -m psw.mcp_stdio_server
 ./.venv/bin/python -m psw.mcp_stdio_server
 ```
 
-**注意**：`pydantic-settings` 的 `env_file=".env"` 是**相对路径**。MCP 客户端必须将 `cwd` 设为 psw 仓库根（或包含 `.env` 的目录），否则 `SECRET_KEY` 加载失败，server 立即退出。
+**注意**：`pydantic-settings` 的 `env_file=".env"` 是**相对路径**。MCP 客户端必须将 `cwd` 设为 psw 仓库根（或包含 `.env` 的目录），否则 `PSW_ADMIN_API_KEY` 加载失败，server 立即退出。
 
 ### 11.3 进程模型
 
@@ -546,7 +517,7 @@ spawn `python -m psw.mcp_stdio_server`（按 mcp.<name>.command 配置）
   ↓
 stdio server 启动
   ├─ 加载 .env（pydantic-settings）
-  ├─ validate_secret_key() — 弱值/缺失立即 sys.exit(1)
+  ├─ validate_admin_api_key() — 弱值/缺失立即 sys.exit(1)
   └─ 进入 stdio_server() 阻塞循环
   ↓
 MCP 客户端通过 stdin 发 JSON-RPC：initialize → tools/list → tools/call
@@ -558,9 +529,9 @@ MCP 客户端退出 → 发 SIGTERM → server 捕获信号 → sys.exit(0)
 
 **实现细节**：
 - SIGINT/SIGTERM 注册 `graceful_exit` handler（`src/psw/mcp_stdio_server.py:79-86`），退出码 0
-- 复用 HTTP 模式的 4 个工具 schema 与 `call_tool()` 分发器，**0 行业务代码重复**
+- 复用 HTTP 模式的 3 个工具 schema 与 `call_tool()` 分发器，**0 行业务代码重复**
 - 复用 `psw.config.settings` 触发 `.env` 加载
-- 复用 `_require_user` async JWT 鉴权链
+- 复用 `_require_user` async apiKey 鉴权链
 
 ### 11.4 与 HTTP 模式共存
 
@@ -579,10 +550,10 @@ MCP 客户端退出 → 发 SIGTERM → server 捕获信号 → sys.exit(0)
 
 | 限制 | 说明 |
 |---|---|
-| **必须 cwd 在 psw 根** | pydantic-settings `env_file=".env"` 相对路径，找不到则 `SECRET_KEY=None` |
-| **stdio 不能 print 到 stdout** | 任何 `print(...)` 默认 stdout，会污染 JSON-RPC 流。MCP 客户端解析失败。`psw.config.validate_secret_key` 失败时使用 `print(..., file=sys.stdout)`，**未指定 stderr**，故 SECRET_KEY 缺失/弱值时**stdio 模式会静默崩溃**（实测：banner `====` 字符串污染 initialize 响应） |
+| **必须 cwd 在 psw 根** | pydantic-settings `env_file=".env"` 相对路径，找不到则 `PSW_ADMIN_API_KEY=None` |
+| **stdio 不能 print 到 stdout** | 任何 `print(...)` 默认 stdout，会污染 JSON-RPC 流。MCP 客户端解析失败。`psw.config.validate_admin_api_key` 失败时使用 `print(..., file=sys.stdout)`，**未指定 stderr**，故 `PSW_ADMIN_API_KEY` 缺失/弱值时**stdio 模式会静默崩溃**（实测：banner `====` 字符串污染 initialize 响应） |
 | **不能跑 lifespan** | `main.py` 的 lifespan 强制 SB ping → sys.exit(1)。stdio 模式需独立启动路径 |
-| **4 个工具全部在 schema 中标 token 必填** | `md_*` 工具标 `required: ["token"]`。MCP SDK 1.27 在协议层强制校验，**未带 token 直接被 `InvalidParams` 拒绝**，业务层不会触发 |
+| **3 个工具全部在 schema 中标 api_key 必填** | `md_*` 工具标 `required: ["api_key"]`。MCP SDK 1.27 在协议层强制校验，**未带 api_key 直接被 `InvalidParams` 拒绝**，业务层不会触发 |
 
 ---
 
@@ -604,16 +575,15 @@ MCP 客户端退出 → 发 SIGTERM → server 捕获信号 → sys.exit(0)
 客户端侧 5 步配置：
 1. MCP 客户端配置加 `mcp.psw: { type: "remote", url: "http://<PSW_HOST>/api/v1/context/mcp" }`（参考 §13.2）
 2. 客户端凭据目录（如 opencode 的 `~/.config/opencode/mcp/psw/`）创建
-3. `psw.env` 填 ADMIN 账号密码、PSW/Silverbullet URL
-4. 调 `login` 工具获取 JWT → 写 `psw-cache.json`
-5. 调任意受保护工具验证
+3. `psw.env` 填 PSW_API_KEY、PSW/Silverbullet URL
+4. 调任意受保护工具验证
 
 ### 12.2 本地模式（stdio）
 
 1. **环境前置**：
    - `psw` 仓库存在 `src/psw/mcp_stdio_server.py`
    - `.venv` 已装 `mcp>=1.0.0,<2.0.0`
-   - `.env` 中 `SECRET_KEY` ≥ 32 字符非弱值
+   - `.env` 中 `PSW_ADMIN_API_KEY` ≥ 16 字符非弱值
    - `SILVERBULLET_URL` 指向外部已部署实例（不能是容器内网地址）
 2. **MCP 客户端配置**：见 §13.1
 3. **重启 MCP 客户端** → `mcp.psw-local` 自动 spawn → AI 工具调用走 stdio
@@ -690,7 +660,7 @@ MCP 客户端退出 → 发 SIGTERM → server 捕获信号 → sys.exit(0)
 
 ### 13.4 工具调用示例
 
-**stdio 模式**（无 Header 通道，token 必须传参数）：
+**stdio 模式**（无 Header 通道，api_key 必须传参数）：
 
 ```json
 {
@@ -700,7 +670,7 @@ MCP 客户端退出 → 发 SIGTERM → server 捕获信号 → sys.exit(0)
   "params": {
     "name": "md_query",
     "arguments": {
-      "token": "<jwt>",
+      "api_key": "<key>",
       "path": "psw/notes/api-reference"
     }
   }
@@ -711,7 +681,7 @@ MCP 客户端退出 → 发 SIGTERM → server 捕获信号 → sys.exit(0)
 
 ```http
 POST /api/v1/context/mcp HTTP/1.1
-Authorization: Bearer <jwt>
+apiKey: <key>
 Content-Type: application/json
 
 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"md_query","arguments":{"path":"psw/notes/api-reference"}}}
@@ -725,7 +695,7 @@ Content-Type: application/json
 src/psw/mcp/
 ├── __init__.py         # re-export context_router / MCP_TOOLS / call_tool / LLMClient 等
 ├── server.py           # MCP 2024-11-05 协议层（JSON-RPC 2.0 + SSE + 鉴权注入 + TTL/限流）
-├── tools.py            # 工具注册 + 分发器（4 个工具）
+├── tools.py            # 工具注册 + 分发器（3 个工具）
 ├── llm_controller.py   # 统一 LLM 客户端（LangChain 抽象 + Token 计量 → LLMUsageLog）
 ├── llm.py              # 兼容层（re-export llm_controller）
 ├── keywords.py         # 关键词管理（global/service 两级作用域）
@@ -897,7 +867,8 @@ system_prompt = (
 | v2.1.0 | 24 | `project_context/` | 文档管理 + 中间件 + 异常体系 + 输入清洗 + MCP 工具集 |
 | v2.1.1 | 24 | `project_context/` | 清理 dead code + Repository 写锁 + `_require_user` async + Sanitizer.clean_path 落点 |
 | v2.1.2 | **28**（修正） | `project_context/` | stdio MCP 直连 + `mcp` SDK 依赖 |
-| **v3.0** | **4** | **`mcp/`** | **MD 子模块化** + **LangChain LLM 抽象** + **关键词管理** + **SSE TTL/限流/endpoint 事件名** + **批量 token 注入** + **批量请求支持** + **错误脱敏** + **文件 management 路由** + **document.scope 三层分类** + **manifest.file_type 三层分类** |
+| **v3.1** | **3** | **`mcp/`** | **apiKey 鉴权重构**：删除 login 工具，废除 JWT/SECRET_KEY 体系，改为 apiKey header 鉴权 |
+| **v3.0** | **4** | **`mcp/`** | **MD 子模块化** + **LangChain LLM 抽象** + **关键词管理** + **SSE TTL/限流/endpoint 事件名** + **批量 apiKey 注入** + **批量请求支持** + **错误脱敏** + **文件 management 路由** + **document.scope 三层分类** + **manifest.file_type 三层分类** |
 
 ### 旧 22 个工具去向
 
@@ -905,7 +876,7 @@ system_prompt = (
 |---|---|
 | `get_context` / `call_llm` | 已下线 → 业务用 REST API + LangChain 直调 |
 | `search_projects` / `search_services` / `search_manifests` / `search_documents` | 已下线 → REST API 列表端点 |
-| `login` | **保留**（唯一鉴权入口） |
+| `login` | **已删除**（v3.1 废除，改为 apiKey 鉴权） |
 | `silverbullet_ping` / `silverbullet_list_files` / `silverbullet_read_file` / `silverbullet_write_file` | 已下线 → REST `/api/v1/silverbullet/*` + `/api/v1/services/{sid}/files/*` |
 | `list_projects` / `create_project` / `update_project` / `delete_project` | 已下线 → REST `/api/v1/projects` |
 | `list_services` / `create_service` / `update_service` / `delete_service` | 已下线 → REST `/api/v1/services` |

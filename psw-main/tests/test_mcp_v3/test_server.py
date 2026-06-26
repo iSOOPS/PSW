@@ -75,7 +75,7 @@ class TestJsonRpc:
         })
         assert "tools" in result["result"]
         tool_names = {t["name"] for t in result["result"]["tools"]}
-        assert {"login", "md_query", "md_delete", "md_upsert"} <= tool_names
+        assert {"md_query", "md_delete", "md_upsert"} <= tool_names
 
     @pytest.mark.asyncio
     async def test_method_not_found(self):
@@ -166,9 +166,9 @@ class TestResponseFormat:
         # data 字段可选
 
 
-# ==================== Auth Token 注入 ====================
+# ==================== apiKey 注入 ====================
 
-class TestAuthInjection:
+class TestApiKeyInjection:
     def test_injects_into_single_request(self):
         from starlette.requests import Request
 
@@ -182,13 +182,13 @@ class TestAuthInjection:
         # 用最简方式构造 Request
         scope = {
             "type": "http", "method": "POST", "path": "/",
-            "headers": [(b"authorization", b"Bearer test-token")],
+            "headers": [(b"apikey", b"test-key")],
             "query_string": b"",
         }
         req = Request(scope=scope)
 
-        mcp_server._inject_auth_token(req, body)
-        assert body["params"]["arguments"]["token"] == "test-token"
+        mcp_server._inject_api_key(req, body)
+        assert body["params"]["arguments"]["api_key"] == "test-key"
 
     def test_does_not_overwrite_existing_token(self):
         from starlette.requests import Request
@@ -197,18 +197,18 @@ class TestAuthInjection:
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {
                 "name": "md_query",
-                "arguments": {"path": "psw/notes/api", "token": "existing"},
+                "arguments": {"path": "psw/notes/api", "api_key": "existing"},
             },
         }
         scope = {
             "type": "http", "method": "POST", "path": "/",
-            "headers": [(b"authorization", b"Bearer header-token")],
+            "headers": [(b"apikey", b"header-key")],
             "query_string": b"",
         }
         req = Request(scope=scope)
-        mcp_server._inject_auth_token(req, body)
+        mcp_server._inject_api_key(req, body)
         # 已存在的 token 优先
-        assert body["params"]["arguments"]["token"] == "existing"
+        assert body["params"]["arguments"]["api_key"] == "existing"
 
     def test_injects_into_batch_request(self):
         from starlette.requests import Request
@@ -221,14 +221,14 @@ class TestAuthInjection:
         ]
         scope = {
             "type": "http", "method": "POST", "path": "/",
-            "headers": [(b"authorization", b"Bearer batch-token")],
+            "headers": [(b"apikey", b"batch-key")],
             "query_string": b"",
         }
         req = Request(scope=scope)
-        mcp_server._inject_auth_token(req, body)
+        mcp_server._inject_api_key(req, body)
         # 批量请求中两个都注入了
-        assert body[0]["params"]["arguments"]["token"] == "batch-token"
-        assert body[1]["params"]["arguments"]["token"] == "batch-token"
+        assert body[0]["params"]["arguments"]["api_key"] == "batch-key"
+        assert body[1]["params"]["arguments"]["api_key"] == "batch-key"
 
     def test_ignores_non_tools_call(self):
         from starlette.requests import Request
@@ -236,11 +236,11 @@ class TestAuthInjection:
         body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
         scope = {
             "type": "http", "method": "POST", "path": "/",
-            "headers": [(b"authorization", b"Bearer x")],
+            "headers": [(b"apikey", b"x")],
             "query_string": b"",
         }
         req = Request(scope=scope)
-        mcp_server._inject_auth_token(req, body)
+        mcp_server._inject_api_key(req, body)
         # 没有修改 body
         assert "params" not in body
 
@@ -255,8 +255,8 @@ class TestAuthInjection:
             "query_string": b"",
         }
         req = Request(scope=scope)
-        mcp_server._inject_auth_token(req, body)
-        assert "token" not in body["params"]["arguments"]
+        mcp_server._inject_api_key(req, body)
+        assert "api_key" not in body["params"]["arguments"]
 
 
 # ==================== SSE 端点（HTTP 层） ====================
@@ -323,7 +323,7 @@ class TestSSEEndpoint:
             r = client.get("/context/")
             assert r.status_code == 200
             data = r.json()
-            assert data["tools"] == 4  # v3 重构：4 个工具（login + md_query + md_delete + md_upsert）
+            assert data["tools"] == 3  # v3.1 重构：3 个工具（md_query + md_delete + md_upsert）
 
     def test_tools_endpoint_lists_5(self, tmp_data_dir):
         from fastapi import FastAPI
@@ -335,7 +335,7 @@ class TestSSEEndpoint:
             r = client.get("/context/tools")
             assert r.status_code == 200
             names = {t["name"] for t in r.json()["tools"]}
-            assert names == {"login", "md_query", "md_delete", "md_upsert"}
+            assert names == {"md_query", "md_delete", "md_upsert"}
 
 
 # ==================== JSON-RPC over HTTP ====================

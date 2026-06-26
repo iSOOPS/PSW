@@ -57,8 +57,8 @@ class User(BaseModel):
 
     Fields:
         id: Primary key
-        account: Unique account name (max 64 chars)
-        password: Bcrypt hashed password (max 255 chars)
+        account: Unique account name (max 64 chars, human-readable identifier)
+        api_key: API key for authentication (max 64 chars)
         username: Display name (max 128 chars)
         is_superuser: Admin flag (default False)
         is_active: Account active flag (default True)
@@ -68,7 +68,7 @@ class User(BaseModel):
 
     id: Optional[int] = None
     account: str
-    password: str
+    api_key: str = ""
     username: Optional[str] = None
     is_superuser: bool = False
     is_active: bool = True
@@ -80,7 +80,7 @@ class User(BaseModel):
         return {
             "id": self.id,
             "account": self.account,
-            "password": self.password,
+            "api_key": self.api_key,
             "username": self.username,
             "is_superuser": self.is_superuser,
             "is_active": self.is_active,
@@ -91,14 +91,14 @@ class User(BaseModel):
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "User":
         """Deserialize from dict storage format.
-        
-        兼容历史数据：若 JSON 中存在 must_change_password/password_changed_at
-        字段（v2.1.0 之前版本遗留），会被静默忽略。
+
+        兼容历史数据：若 JSON 中存在 password 字段（v3.0 之前版本遗留），会被静默忽略。
+        缺失 api_key 的旧数据，api_key 置为空字符串。
         """
         return cls(
             id=data.get("id"),
             account=data["account"],
-            password=data["password"],
+            api_key=data.get("api_key", ""),
             username=data.get("username"),
             is_superuser=data.get("is_superuser", False),
             is_active=data.get("is_active", True),

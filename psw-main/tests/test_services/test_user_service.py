@@ -1,47 +1,34 @@
-"""UserService 密码强度校验测试。"""
+"""UserService apiKey 功能测试。"""
 
 import pytest
 
-from psw.services.user_service import validate_password_strength
+from psw.services.user_service import UserService
 
 
-class TestValidatePasswordStrength:
-    @pytest.mark.parametrize(
-        "pw",
-        [
-            "Aa1!aaaa",
-            "GoodPass1",
-            "strongP@ss",
-            "12345aB!",
-        ],
-    )
-    def test_accepts_strong_passwords(self, pw: str):
-        validate_password_strength(pw)
+class TestGenerateApiKey:
+    def test_generates_url_safe_string(self):
+        key = UserService.generate_api_key()
+        assert isinstance(key, str)
+        assert len(key) >= 32
+        assert all(c.isalnum() or c in "-_" for c in key)
 
-    @pytest.mark.parametrize(
-        "pw,reason",
-        [
-            ("short", "too short"),
-            ("password", "weak list"),
-            ("12345678", "weak list"),
-            ("admin123", "weak list"),
-            ("onlyalphabets", "only one category"),
-            ("ONLYALPHAS", "only one category"),
-            ("12345678", "weak list"),
-        ],
-    )
-    def test_rejects_weak_passwords(self, pw: str, reason: str):
-        with pytest.raises(ValueError):
-            validate_password_strength(pw)
+    def test_generates_unique_keys(self):
+        keys = {UserService.generate_api_key() for _ in range(50)}
+        assert len(keys) == 50
 
-    def test_minimum_length_enforced(self):
-        with pytest.raises(ValueError, match="at least 8"):
-            validate_password_strength("Aa1!")
 
-    def test_weak_password_rejected(self):
-        with pytest.raises(ValueError, match="common"):
-            validate_password_strength("password")
+class TestAuthenticateByApiKey:
+    @pytest.mark.asyncio
+    async def test_empty_key_returns_none(self):
+        svc = UserService()
+        assert await svc.authenticate_by_api_key("") is None
 
-    def test_complexity_requires_two_categories(self):
-        with pytest.raises(ValueError, match="two of"):
-            validate_password_strength("alllowerletter")
+    @pytest.mark.asyncio
+    async def test_none_key_returns_none(self):
+        svc = UserService()
+        assert await svc.authenticate_by_api_key(None) is None
+
+    @pytest.mark.asyncio
+    async def test_nonexistent_key_returns_none(self):
+        svc = UserService()
+        assert await svc.authenticate_by_api_key("nonexistent-key-abcde") is None

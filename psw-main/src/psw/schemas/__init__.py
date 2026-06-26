@@ -2,8 +2,8 @@ from psw.schemas.user import (
     UserCreate,
     UserUpdate,
     UserResponse,
-    UserLogin,
-    TokenResponse,
+    ApiKeyLogin,
+    LoginResponse,
 )
 from psw.schemas.project import (
     ProjectCreate,
@@ -56,8 +56,8 @@ __all__ = [
     "UserCreate",
     "UserUpdate",
     "UserResponse",
-    "UserLogin",
-    "TokenResponse",
+    "ApiKeyLogin",
+    "LoginResponse",
     "ProjectCreate",
     "ProjectUpdate",
     "ProjectResponse",

@@ -14,20 +14,20 @@ import pytest
 from pydantic import ValidationError
 
 
-class TestLoginDoesNotLeakPassword:
-    """v3.0.1 P0 修复：登录响应不再返回 user.password。"""
+class TestLoginUsesApiKeyAuth:
+    """v3.1 重构：登录改为 apiKey 鉴权，不再有 password 泄露风险。"""
 
-    def test_login_response_omits_password(self):
+    def test_login_uses_apikey_not_password(self):
         from psw.routers import auth
         src = inspect.getsource(auth.login)
-        assert '"password": user.password' not in src
-        assert "user.password" not in src
+        assert "ApiKeyLogin" in src
+        assert "LoginResponse" in src
+        assert "password" not in src.lower()
 
-    def test_login_response_contains_only_safe_fields(self):
+    def test_login_authenticates_by_api_key(self):
         from psw.routers import auth
         src = inspect.getsource(auth.login)
-        for safe_field in ("id", "account", "username", "is_superuser", "is_active"):
-            assert safe_field in src, f"login 应返回 {safe_field}"
+        assert "authenticate_by_api_key" in src
 
 
 class TestSilverbulletServiceTypeAccepted:
@@ -133,22 +133,34 @@ class TestChatJsonMarkdownStripping:
 
 
 class TestInitialVersioningAndLeftoverCleanup:
-    """v3.0.1 清理验证：版本号对齐 + 死代码删除。"""
+    """v3.1.0 清理验证：版本号对齐 + 死代码删除。"""
 
-    def test_package_version_is_3_0_1(self):
+    def test_package_version_is_3_1_0(self):
         import psw
-        assert psw.__version__ == "3.0.1"
+        assert psw.__version__ == "3.1.0"
 
-    def test_pyproject_version_is_3_0_1(self):
+    def test_pyproject_version_is_3_1_0(self):
         import tomllib
         with open(Path(__file__).resolve().parents[2] / "pyproject.toml", "rb") as f:
             data = tomllib.load(f)
-        assert data["project"]["version"] == "3.0.1"
+        assert data["project"]["version"] == "3.1.0"
+
+    def test_settings_app_version_is_3_1_0(self):
+        from psw.config import settings
+        assert settings.APP_VERSION == "3.1.0"
 
     def test_redis_cache_no_dead_methods(self):
         with open(Path(__file__).resolve().parents[2] / "src/psw/cache/redis_cache.py") as f:
             src = f.read()
-        for dead in ("async def set_data", "async def get_data", "async def delete_data", "get_redis_cache"):
+        for dead in ("async def set_data", "async def get_data", "async def delete_data", "get_redis_cache",
+                     "async def set_token", "async def get_token", "async def delete_token"):
+            assert dead not in src, f"死代码 {dead} 仍存在"
+
+    def test_silverbullet_cache_no_dead_token_methods(self):
+        """v3.1.0 清理：silverbullet_cache 中 set_token/get_token/delete_token 死代码已删除。"""
+        with open(Path(__file__).resolve().parents[2] / "src/psw/cache/silverbullet_cache.py") as f:
+            src = f.read()
+        for dead in ("async def set_token", "async def get_token", "async def delete_token"):
             assert dead not in src, f"死代码 {dead} 仍存在"
 
     def test_silverbullet_service_no_zlib(self):
@@ -169,11 +181,17 @@ class TestInitialVersioningAndLeftoverCleanup:
             "CACHE_DOCUMENT_CONTENT_PREFIX",
             "CACHE_DATA_TTL",
             "CACHE_NULL_TTL",
+            "CACHE_TOKEN_PREFIX",
+            "CACHE_TOKEN_TTL",
         ):
             assert c not in src, f"死常量 {c} 仍存在"
 
-    def test_validate_secret_key_uses_stderr(self):
-        """v3.0.1 P0 修复：print 改 stderr，避免污染 stdio JSON-RPC。"""
+    def test_validate_secret_key_removed(self):
+        """v3.1 重构：validate_secret_key 已废除（apiKey 鉴权无需 SECRET_KEY）。"""
         from psw import config
-        src = inspect.getsource(config.Settings.validate_secret_key)
-        assert "file=sys.stderr" in src
+        assert not hasattr(config.Settings, "validate_secret_key")
+
+    def test_validate_admin_api_key_removed(self):
+        """v3.1.0 清理：validate_admin_api_key 弱密钥校验已废除（PSW_DESIGN §10.1 同步更新）。"""
+        from psw import config
+        assert not hasattr(config.Settings, "validate_admin_api_key")

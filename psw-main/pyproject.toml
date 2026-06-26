@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "psw"
-version = "3.0.1"
+version = "3.1.0"
 description = "Power Strip Wheels - 多租户、多项目组、多服务管理的权限与接口调度平台"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -18,8 +18,6 @@ dependencies = [
     "redis>=5.0.0",
     "pydantic>=2.5.0",
     "pydantic-settings>=2.1.0",
-    "pyjwt>=2.8.0",
-    "bcrypt>=4.1.0",
     "httpx>=0.26.0",
     "python-multipart>=0.0.6",
     "mcp>=1.0.0,<2.0.0",

@@ -57,6 +57,24 @@ class UserRepository(SilverbulletRepository[User]):
         records = await self.filter_by(is_active=True)
         return [User.from_dict(r) for r in records]
 
+    async def get_by_api_key(self, api_key: str) -> Optional[User]:
+        """
+        Get user by API key.
+
+        Args:
+            api_key: User API key
+
+        Returns:
+            User object if found, None otherwise
+        """
+        if not api_key:
+            return None
+        records = await self.get_all()
+        for record in records:
+            if record.get("api_key") == api_key:
+                return User.from_dict(record)
+        return None
+
 
 class ProjectRepository(SilverbulletRepository[Project]):
     """

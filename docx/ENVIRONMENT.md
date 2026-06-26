@@ -36,7 +36,7 @@ pip install -e ".[dev]"
 
 # 3. 复制 .env
 cp .env.example .env
-# 编辑 .env 填 SECRET_KEY / SILVERBULLET_URL / LLM_API_KEY
+# 编辑 .env 填 PSW_ADMIN_API_KEY / SILVERBULLET_URL / LLM_API_KEY
 
 # 4. 跑冒烟测试
 pytest tests/test_utils tests/test_auth -q
@@ -156,10 +156,12 @@ cp .env.example .env
 |---|---|---|
 | `SyntaxError: Non-ASCII character '\xe5'` | `python` 指向 Python 2.7 | 用 `python3` |
 | `ModuleNotFoundError: No module named 'fastapi'` | 没装依赖或没激活 venv | `source .venv/bin/activate` 后重试 |
-| `ValueError: SECRET_KEY environment variable is required!` | 没设 SECRET_KEY | 编辑 `.env` 填入 ≥32 字符强密钥 |
+| `ValueError: PSW_ADMIN_API_KEY environment variable is required!` | 没设 PSW_ADMIN_API_KEY | 编辑 `.env` 填入 ≥16 字符强密钥 |
+| `apiKey is required` | env 缺 PSW_API_KEY | 编辑 `.env` 填入 PSW_API_KEY（与服务端一致） |
+| `Invalid or inactive apiKey` | apiKey 无效或用户未激活 | 检查 PSW_API_KEY 是否正确 |
 | `❌ SilverBullet 连接失败` | SB 服务没起 / URL 错 | `curl $SILVERBULLET_URL/.ping` 验证 |
 | stdio 模式 JSON-RPC 乱码 | `print` 写到 stdout | v3.0.1 已修（`print(..., file=sys.stderr)`） |
-| `mcp` SDK 报 `InvalidParams` | 工具调用缺 `token` 参数 | v3.0.0 起 4 个工具均强制 `token` 必填 |
+| `mcp` SDK 报 `InvalidParams` | 工具调用缺 `api_key` 参数 | v3.1 起 3 个工具均强制 `api_key` 必填 |
 
 ---
 
@@ -177,7 +179,7 @@ cp .env.example .env
 
 ## 6. v3.0.1 已落地的环境改进
 
-- [x] `config.py::validate_secret_key` 改 `file=sys.stderr`（stdio 模式不崩）
+- [x] `config.py::validate_admin_api_key` 改 `file=sys.stderr`（stdio 模式不崩）
 - [x] `mcp_stdio_server.py` 退出码 0（SIGTERM graceful exit）
 - [x] `/health` 端点可用
 - [x] 测试可 `pytest -k` 按关键字过滤

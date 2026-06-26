@@ -40,7 +40,7 @@ context_router = APIRouter(tags=["项目上下文"])
 # ==================== 常量 ====================
 
 SERVER_NAME = "psw-mcp"
-SERVER_VERSION = "3.0.0"
+SERVER_VERSION = "3.1.0"
 MCP_VERSION = "2024-11-05"
 SESSION_HEADER = "Mcp-Session-Id"
 
@@ -368,20 +368,19 @@ async def _handle_rpc(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return _make_error(request_id, -32601, f"Method not found: {method}")
 
 
-# ==================== Auth Token 注入 ====================
+# ==================== apiKey 注入 ====================
 
-def _inject_auth_token(request: Request, body: Any) -> None:
+def _inject_api_key(request: Request, body: Any) -> None:
     """
-    从 Authorization header 自动注入 token 到 tools/call 参数中。
+    从 HTTP header `apiKey` 自动注入到 tools/call 参数中。
 
     支持：
         - 单个请求（body 是 dict）
         - 批量请求（body 是 list）—— 逐个处理
     """
-    auth_header = request.headers.get("Authorization")
-    if not auth_header or not auth_header.startswith("Bearer "):
+    api_key = request.headers.get("apiKey")
+    if not api_key:
         return
-    token = auth_header[7:]
 
     items: List[Dict[str, Any]]
     if isinstance(body, list):
@@ -403,8 +402,8 @@ def _inject_auth_token(request: Request, body: Any) -> None:
         tool_args = params.get("arguments") or {}
         if not isinstance(tool_args, dict):
             continue
-        if tool_name in AUTH_REQUIRED_TOOLS and "token" not in tool_args:
-            tool_args["token"] = token
+        if tool_name in AUTH_REQUIRED_TOOLS and "api_key" not in tool_args:
+            tool_args["api_key"] = api_key
 
 
 # ==================== POST /mcp（主入口） ====================
@@ -427,7 +426,7 @@ async def handle_mcp(request: Request) -> Response:
         )
 
     # 注入 token（支持单条和批量）
-    _inject_auth_token(request, body)
+    _inject_api_key(request, body)
 
     session_id = _extract_session_id(request)
     if session_id:

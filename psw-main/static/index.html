@@ -161,15 +161,16 @@ const API_BASE=window.API_BASE||'';
 const TYPES={0:'Markdown文档型',1:'Memory记忆型'};
 
 // ========== API ==========
-function getToken(){return localStorage.getItem('psw_token')}
+function getApiKey(){return localStorage.getItem('psw_api_key')}
 function getUser(){try{return JSON.parse(localStorage.getItem('psw_user')||'null')}catch{return null}}
-function setAuth(token,user){localStorage.setItem('psw_token',token);localStorage.setItem('psw_user',JSON.stringify(user))}
-function clearAuth(){localStorage.removeItem('psw_token');localStorage.removeItem('psw_user')}
+function setAuth(apiKey,user){localStorage.setItem('psw_api_key',apiKey);localStorage.setItem('psw_user',JSON.stringify(user))}
+function clearAuth(){localStorage.removeItem('psw_api_key');localStorage.removeItem('psw_user')}
 
 async function api(method,path,body){
-  const h={};const t=getToken();if(t)h['Authorization']='Bearer '+t;
-  const opt={method,headers:h};
-  if(body&&method!=='GET'){h['Content-Type']='application/json';opt.body=JSON.stringify(body)}
+  const apiKey=getApiKey();
+  if(!apiKey){clearAuth();location.hash='#/login';return}
+  const opt={method,headers:{'Content-Type':'application/json','apiKey':apiKey}};
+  if(body&&method!=='GET')opt.body=JSON.stringify(body);
   const res=await fetch(API_BASE+'/api/v1'+path,opt);
   if(res.status===204)return null;
   if(res.status===401){clearAuth();location.hash='#/login';throw new Error('未授权')}
@@ -184,12 +185,12 @@ const toasts=ref([]);
 function toast(type,msg){const id=Date.now();toasts.value.push({id,type,msg});setTimeout(()=>{toasts.value=toasts.value.filter(t=>t.id!==id)},3500)}
 
 // ========== Auth ==========
-const currentUser=reactive({data:getUser(),token:getToken()});
-const isLoggedIn=computed(()=>!!currentUser.token);
+const currentUser=reactive({data:getUser(),apiKey:getApiKey()});
+const isLoggedIn=computed(()=>!!currentUser.apiKey);
 const isSuperuser=computed(()=>currentUser.data?.is_superuser===true);
 function setUser(u){currentUser.data=u;if(u)localStorage.setItem('psw_user',JSON.stringify(u));else localStorage.removeItem('psw_user')}
 async function refreshUserFromServer(){
-  if(!currentUser.token)return;
+  if(!currentUser.apiKey)return;
   try{const me=await A.get('/auth/me');setUser(me)}catch{}
 }
 
@@ -207,66 +208,43 @@ const LoginPage={
     <div class="login-sub">Power Strip Wheels 管理系统</div>
     <div v-if="err" class="err-msg">{{err}}</div>
     <form @submit.prevent="doLogin">
-      <div class="fg"><label>账号</label><input v-model="form.account" placeholder="请输入账号" required></div>
-      <div class="fg"><label>密码</label><input v-model="form.password" type="password" placeholder="请输入密码" required></div>
+      <div class="fg"><label>API Key</label><input v-model="apiKeyInput" type="password" placeholder="请输入 apiKey" required></div>
       <button class="btn btn-p" style="width:100%;justify-content:center" type="submit" :disabled="loading">{{loading?'登录中...':'登 录'}}</button>
     </form>
   </div>
 </div>`,
   setup(){
-    const form=reactive({account:'',password:''});
+    const apiKeyInput=ref('');
     const err=ref('');const loading=ref(false);const router=useRouter();
     const doLogin=async()=>{
       err.value='';loading.value=true;
+      const apiKey=apiKeyInput.value.trim();
+      if(!apiKey){err.value='请输入 apiKey';loading.value=false;return}
       try{
-        const d=await A.post('/auth/login',{account:form.account,password:form.password});
-        currentUser.token=d.access_token;
-        localStorage.setItem('psw_token',d.access_token);
-        const me=d.user || await A.get('/auth/me');
-        setUser(me);
-        if(me.must_change_password){router.push('/change-password')}
-        else{router.push('/')}
-      }catch(e){err.value=e.message}
+        const r=await fetch(API_BASE+'/api/v1/auth/login',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({api_key:apiKey})
+        });
+        if(!r.ok){
+          const d=await r.json().catch(()=>({}));
+          err.value=d.detail||'apiKey 无效';
+          loading.value=false;
+          return;
+        }
+        const d=await r.json();
+        if(d.valid&&d.user){
+          setAuth(apiKey,d.user);
+          currentUser.apiKey=apiKey;
+          currentUser.data=d.user;
+          router.push('/');
+        }else{
+          err.value='apiKey 验证失败';
+        }
+      }catch(e){err.value='网络错误: '+e.message}
       finally{loading.value=false}
     };
-    return{form,err,loading,doLogin}
-  }
-};
-
-// ========== Change Password Page ==========
-const ChangePasswordPage={
-  template:`
-<div class="login-page">
-  <div class="login-box">
-    <div class="login-title">修改密码</div>
-    <div class="login-sub">首次登录需要修改初始密码</div>
-    <div v-if="err" class="err-msg">{{err}}</div>
-    <div v-if="ok" class="ok-msg">{{ok}}</div>
-    <form @submit.prevent="doChange">
-      <div class="fg"><label>旧密码</label><input v-model="form.old_password" type="password" required></div>
-      <div class="fg"><label>新密码（8-64位）</label><input v-model="form.new_password" type="password" required></div>
-      <div class="fg"><label>确认新密码</label><input v-model="confirm" type="password" required></div>
-      <button class="btn btn-p" style="width:100%;justify-content:center" type="submit" :disabled="loading">{{loading?'提交中...':'确认修改'}}</button>
-    </form>
-  </div>
-</div>`,
-  setup(){
-    const form=reactive({old_password:'',new_password:''});
-    const confirm=ref('');const err=ref('');const ok=ref('');const loading=ref(false);const router=useRouter();
-    const doChange=async()=>{
-      err.value='';ok.value='';
-      if(form.new_password!==confirm.value){err.value='两次输入的密码不一致';return}
-      if(form.new_password.length<8){err.value='新密码至少8位';return}
-      loading.value=true;
-      try{
-        await A.post('/auth/change-password',form);
-        ok.value='密码修改成功，正在跳转...';
-        const me=await A.get('/auth/me');setUser(me);
-        setTimeout(()=>router.push('/'),1200);
-      }catch(e){err.value=e.message}
-      finally{loading.value=false}
-    };
-    return{form,confirm,err,ok,loading,doChange}
+    return{apiKeyInput,err,loading,doLogin}
   }
 };
 
@@ -308,7 +286,7 @@ const MainLayout={
     const router=useRouter();
     const bc=ref([{label:'项目列表',path:'/'}]);
     provide('bc',bc);
-    const doLogout=async()=>{try{await A.post('/auth/logout')}catch{}clearAuth();currentUser.token=null;currentUser.data=null;router.push('/login')};
+    const doLogout=()=>{clearAuth();currentUser.apiKey='';currentUser.data={};router.push('/login')};
     return{currentUser,isSuperuser,doLogout,bc}
   }
 };
@@ -2035,17 +2013,19 @@ const UserManagement={
   <div class="card">
     <div v-if="loading" class="loading">加载中...</div>
     <table v-else-if="users.length" class="tbl">
-      <thead><tr><th>ID</th><th>账号</th><th>用户名</th><th>角色</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
+      <thead><tr><th>ID</th><th>账号</th><th>用户名</th><th>ApiKey</th><th>角色</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
       <tbody>
         <tr v-for="u in users" :key="u.id">
           <td>{{u.id}}</td>
           <td><strong>{{u.account}}</strong></td>
           <td>{{u.username||'-'}}</td>
+          <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="u.api_key||''"><code style="font-size:11px;color:var(--t3)">{{maskKey(u.api_key)}}</code></td>
           <td><span :class="u.is_superuser?'badge badge-gold':'badge badge-gray'">{{u.is_superuser?'超管':'普通'}}</span></td>
           <td><span :class="u.is_active?'badge badge-green':'badge badge-red'">{{u.is_active?'正常':'禁用'}}</span></td>
           <td>{{new Date(u.created_at).toLocaleDateString()}}</td>
           <td style="display:flex;gap:4px">
             <button class="btn btn-s btn-sm" @click="openEdit(u)">编辑</button>
+            <button class="btn btn-s btn-sm" @click="doRegenKey(u)">重新生成</button>
             <button v-if="u.id!==myId" class="btn btn-d btn-sm" @click="confirmDel=u">删除</button>
           </td>
         </tr>
@@ -2061,11 +2041,22 @@ const UserManagement={
       <div class="modal-bd">
         <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
         <div class="fg"><label>账号 *</label><input v-model="cf.account" required></div>
-        <div class="fg"><label>密码 *</label><input v-model="cf.password" type="password" required></div>
         <div class="fg"><label>用户名</label><input v-model="cf.username"></div>
         <div class="fg"><div class="check-row"><input type="checkbox" v-model="cf.is_superuser"><label style="margin:0">设为超级管理员</label></div></div>
+        <div class="fg" style="font-size:12px;color:var(--t3);line-height:1.6">
+          <span style="display:inline-flex;align-items:center;gap:4px">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            apiKey 将在用户创建成功后由系统自动生成（43 字符，URL-safe），无需手动填写。
+          </span>
+        </div>
+        <div v-if="createdApiKey" class="ok-msg" style="word-break:break-all">
+          <div>用户创建成功！自动生成的 apiKey：</div>
+          <code style="display:block;margin-top:8px;padding:8px;background:var(--bg);border-radius:4px;font-size:12px">{{createdApiKey}}</code>
+          <div style="font-size:11px;margin-top:4px;color:var(--t3)">长度：{{createdApiKey.length}} 字符（≥ 32）</div>
+          <div style="font-size:12px;margin-top:6px;color:var(--warn)">请立即保存此 apiKey，后续无法再次查看完整值。</div>
+        </div>
       </div>
-      <div class="modal-ft"><button class="btn btn-s" @click="showCreate=false">取消</button><button class="btn btn-p" @click="doCreate" :disabled="saving">创建</button></div>
+      <div class="modal-ft"><button class="btn btn-s" @click="showCreate=false">{{createdApiKey?'关闭':'取消'}}</button><button v-if="!createdApiKey" class="btn btn-p" @click="doCreate" :disabled="saving">创建</button></div>
     </div>
   </div>
 
@@ -2076,7 +2067,6 @@ const UserManagement={
       <div class="modal-bd">
         <div v-if="fmErr" class="err-msg">{{fmErr}}</div>
         <div class="fg"><label>用户名</label><input v-model="ef.username"></div>
-        <div class="fg"><label>新密码（留空不修改）</label><input v-model="ef.password" type="password"></div>
         <div class="fg"><div class="check-row"><input type="checkbox" v-model="ef.is_active"><label style="margin:0">启用账户</label></div></div>
         <div class="fg"><div class="check-row"><input type="checkbox" v-model="ef.is_superuser" :disabled="ef.id===myId"><label style="margin:0">超级管理员{{ef.id===myId?'（不能修改自己）':''}}</label></div></div>
       </div>
@@ -2095,29 +2085,44 @@ const UserManagement={
 </div>`,
   setup(){
     const users=ref([]);const loading=ref(true);const errMsg=ref('');
-    const showCreate=ref(false);const cf=reactive({account:'',password:'',username:'',is_superuser:false});
-    const showEdit=ref(false);const ef=reactive({id:null,username:'',password:'',is_active:true,is_superuser:false});
+    const showCreate=ref(false);const cf=reactive({account:'',username:'',is_superuser:false});
+    const createdApiKey=ref('');
+    const showEdit=ref(false);const ef=reactive({id:null,username:'',is_active:true,is_superuser:false});
     const fmErr=ref('');const saving=ref(false);
     const confirmDel=ref(null);const delting=ref(false);
     const myId=computed(()=>{const u=getUser();return u?u.id:null});
     const bc=inject('bc');
     bc.value=[{label:'用户管理'}];
     const load=async()=>{loading.value=true;try{users.value=await A.get('/admin/users')}catch(e){errMsg.value=e.message}finally{loading.value=false}};
-    const openCreate=()=>{Object.assign(cf,{account:'',password:'',username:'',is_superuser:false});fmErr.value='';showCreate.value=true};
+    const maskKey=key=>{if(!key)return '-';if(key.length<=8)return key;return key.slice(0,4)+'...'+key.slice(-4)};
+    const openCreate=()=>{Object.assign(cf,{account:'',username:'',is_superuser:false});createdApiKey.value='';fmErr.value='';showCreate.value=true};
     const doCreate=async()=>{
       fmErr.value='';saving.value=true;
-      try{await A.post('/admin/users',cf);showCreate.value=false;toast('ok','用户创建成功');await load()}
+      try{
+        const d=await A.post('/admin/users',{account:cf.account,username:cf.username||null,is_superuser:cf.is_superuser});
+        if(d&&d.api_key){createdApiKey.value=d.api_key}
+        toast('ok','用户创建成功');await load();
+      }
       catch(e){fmErr.value=e.message}finally{saving.value=false}
     };
-    const openEdit=u=>{Object.assign(ef,{id:u.id,username:u.username||'',password:'',is_active:u.is_active,is_superuser:!!u.is_superuser});fmErr.value='';showEdit.value=true};
+    const openEdit=u=>{Object.assign(ef,{id:u.id,username:u.username||'',is_active:u.is_active,is_superuser:!!u.is_superuser});fmErr.value='';showEdit.value=true};
     const doEdit=async()=>{
       fmErr.value='';saving.value=true;
       try{
-        const body={username:ef.username,is_active:ef.is_active,is_superuser:ef.is_superuser};
-        if(ef.password)body.password=ef.password;
-        await A.put('/admin/users/'+ef.id,body);
+        await A.put('/admin/users/'+ef.id,{username:ef.username,is_active:ef.is_active,is_superuser:ef.is_superuser});
         showEdit.value=false;toast('ok','用户更新成功');await load();
       }catch(e){fmErr.value=e.message}finally{saving.value=false}
+    };
+    const doRegenKey=async u=>{
+      if(!confirm('确定要重新生成用户 '+u.account+' 的 apiKey 吗？旧的 apiKey 将立即失效。'))return;
+      try{
+        const d=await A.post('/admin/users/'+u.id+'/regenerate-api-key');
+        toast('ok','apiKey 已重新生成');
+        await load();
+        if(d&&d.api_key){
+          alert('新的 apiKey：\n\n'+d.api_key+'\n\n长度：'+d.api_key.length+' 字符（≥ 32）\n\n请立即保存，后续无法再次查看完整值。');
+        }
+      }catch(e){toast('err',e.message)}
     };
     const doDel=async()=>{
       delting.value=true;
@@ -2125,14 +2130,13 @@ const UserManagement={
       catch(e){toast('err',e.message)}finally{delting.value=false}
     };
     onMounted(load);
-    return{users,loading,errMsg,showCreate,cf,showEdit,ef,fmErr,saving,confirmDel,delting,myId,openCreate,doCreate,openEdit,doEdit,doDel}
+    return{users,loading,errMsg,showCreate,cf,createdApiKey,showEdit,ef,fmErr,saving,confirmDel,delting,myId,maskKey,openCreate,doCreate,openEdit,doEdit,doRegenKey,doDel}
   }
 };
 
 // ========== Router ==========
 const routes=[
   {path:'/login',component:LoginPage},
-  {path:'/change-password',component:ChangePasswordPage},
   {path:'/',component:MainLayout,children:[
     {path:'',component:ProjectList},
     {path:'project/:id',component:ProjectDetail},
@@ -2149,15 +2153,15 @@ const routes=[
 const router=createRouter({history:createWebHashHistory(),routes});
 
 router.beforeEach((to,from,next)=>{
-  const token=getToken();
+  const apiKey=getApiKey();
   const user=getUser();
-  if(!token&&to.path!=='/login'&&to.path!=='/change-password'){return next('/login')}
-  if(token&&to.path==='/login'){return next('/')}
+  if(!apiKey&&to.path!=='/login'){return next('/login')}
+  if(apiKey&&to.path==='/login'){return next('/')}
   // superuser guard
   if(to.path==='/users'&&user&&!user.is_superuser){return next('/')}
   if(to.path==='/llm-admin'&&user&&!user.is_superuser){return next('/')}
   if(to.path==='/keywords-admin'&&user&&!user.is_superuser){return next('/')}
-  if(token&&user&&user.is_superuser===undefined){refreshUserFromServer()}
+  if(apiKey&&user&&user.is_superuser===undefined){refreshUserFromServer()}
   next();
 });
 

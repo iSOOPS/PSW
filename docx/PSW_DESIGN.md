@@ -2,7 +2,7 @@
 
 > **文档定位**：本文档是 PSW **架构 / 设计 / 实现** 的完整说明，包含系统架构、存储设计、API 接口设计、中间件、安全、测试体系。
 > **配套文档**：
-> - MCP 协议层接口（4 工具 schema / 协议细节）→ [`MCP_API_DOCS.md`](./MCP_API_DOCS.md)
+> - MCP 协议层接口（3 工具 schema / 协议细节）→ [`MCP_API_DOCS.md`](./MCP_API_DOCS.md)
 > - 安装 / 部署 / opencode 接入 → [`../INSTALL.md`](../INSTALL.md)
 > - 服务器部署 → [`../server-config/README.md`](../server-config/README.md)
 > - 源码根目录 → [`../psw-main/src/psw/`](../psw-main/src/psw/)
@@ -17,22 +17,12 @@
 
 ## 变更记录
 
-> **版本**: 3.0.1（清理 + 漏洞修复 + 文档同步）
-> **更新日期**: 2026-06-15
-> **更新说明**: 本次在 v3.0 重构基础上做"清理 + 漏洞修复"：
-> 1. **🔴 严重安全修复**：`POST /api/v1/auth/login` 响应**不再返回** `user.password`（bcrypt 哈希）—— 旧版本会让客户端拿到哈希离线爆破。客户端如需重置请走专门接口。
-> 2. **🔴 stdio 模式崩溃修复**：`config.py::validate_secret_key()` 的所有错误/警告 `print(...)` 改用 `file=sys.stderr` —— stdio MCP 模式下 stdout 是 JSON-RPC 流，banner 字符串会污染 initialize 响应导致协议层崩溃。
-> 3. **P1 修复 `schemas/service.py`**：`service_type` 范围 `ge=0, le=1` → `ge=0, le=2` —— 前端现可创建 `SILVERBULLET(2)` 类型服务（与 `ServiceType.SILVERBULLET = 2` 常量对齐）。
-> 4. **P1 修复 `services/project_service.py::is_project_member`**：`record.get("is_public") is True` → `record.get("is_public")` —— 兼容历史 JSON 中的 `1` / `"true"`。
-> 5. **P1 修复 `mcp/server.py::INITIALIZED_CLIENTS` 内存泄漏**：原 `set` 永不清空；改为 `Dict[client_id, last_seen_at]`，复用 `_periodic_cleanup_task` 按 `SSE_SESSION_TTL_SECONDS` 过期清理。
-> 6. **🧹 死代码清理**：
->    - `services/silverbullet_service.py`：删除 `import zlib` + `self.compress_threshold` 字段 + `_compress_gzip` 静态方法（gzip 修复后的残留）。
->    - `routers/silverbullet.py::write_file`：移除误导性 `compressed=is_large` 字段（实际不压缩）→ 恒为 `False`。
->    - `cache/redis_cache.py`：删除 `set_data/get_data/delete_data` 通用方法 + `_redis_cache` 全局单例 + `get_redis_cache()` 函数（全代码库无人调用）。
->    - `config.py`：删除 5 个 `CACHE_*_PREFIX` 死常量 + `CACHE_DATA_TTL` + `CACHE_NULL_TTL`（缓存空值防护未实现）。
->    - `repositories/silverbullet_repository.py::delete()`：删除 `return True` 之后 9 行不可达代码。
-> 7. **P2 修复 `Keyword.weight` 模型不一致**：模型 docstring 写 `0.0-1.0`，设计文档说 `0.0-10.0`，代码无限制 —— 现统一为 `Field(default=1.0, ge=0.0, le=10.0)`，docstring 同步。
-> 8. **版本号统一**：`pyproject.toml` / `src/psw/__init__.py` / `Settings.APP_VERSION` 全部对齐到 `3.0.1`（之前 `1.0.0` 滞后于 MCP 协议层 `SERVER_VERSION=3.0.0`）。
+> **版本**: 3.1.0（apiKey 鉴权重构）
+> **更新日期**: 2026-06-23
+> **更新说明**: 本次在 v3.0.1 基础上做"鉴权重构"：
+> 1. **鉴权体系重构**：JWT 签发/校验废除，改为 apiKey header 鉴权（`apiKey: <key>`）。MCP 工具从 4 个减为 3 个（删除 `login` 工具）。环境变量新增 `PSW_ADMIN_API_KEY`（服务端）和 `PSW_API_KEY`（客户端），废除 `SECRET_KEY` / `ALGORITHM` / `ACCESS_TOKEN_EXPIRE_MINUTES` / `ADMIN_ACCOUNT` / `ADMIN_PASSWORD`。
+> 2. **User 模型变更**：删除 `password` 字段，新增 `api_key` 字段（≥16 字符）。
+> 3. **lifespan 变更**：admin 创建改为从 `PSW_ADMIN_API_KEY` 读取（缺失时自动生成并 warning）。v3.0.1 时代的 `validate_admin_api_key` 弱密钥校验已废除——admin apiKey 由 管理后台 后台统一管理。
 >
 > **历史版本**:
 > - 1.0.0 (2026-04-08): 初始版本
@@ -57,14 +47,14 @@
 | 项目类型 | FastAPI RESTful API + MCP 服务（**v3.0**：双模式 MCP —— HTTP/SSE 远程 + stdio 本地直连） |
 | 部署方式 | Docker Swarm（HTTP 服务）/ MCP 客户端本地 spawn（stdio） |
 | 服务名称 | psw (原名 app_psw)           |
-| 当前版本 | `3.0.1`（`pyproject.toml` / `Settings.APP_VERSION` / `psw.__version__` 一致）；MCP server 内部版本 `psw-mcp 3.0.0` |
+| 当前版本 | `3.1.0`（`pyproject.toml` / `Settings.APP_VERSION` / `psw.__version__` 一致）；MCP server 内部版本 `psw-mcp 3.1.0` |
 
 ### 1.2 核心功能
 
 本项目是一个多租户、多项目组、多服务管理的权限与接口调度平台，主要功能包括：
 
 1. **超管用户管理** - 超级管理员登录，对普通用户进行增删改查管理（账号、密码、用户名为必填项）
-2. **普通用户鉴权** - 普通用户登录鉴权，支持 JWT Token，Token 写入多后端缓存
+2. **普通用户鉴权** - 普通用户登录鉴权，支持 apiKey 鉴权
 3. **多项目组管理** - 普通用户可创建项目组（支持中文/英文名称、公开/私有），并可加入他人创建的公开项目
 4. **项目组多服务管理** - 每个项目组可包含多个服务（支持类型和能力区分）
    - 服务类型：`markdown(0)` / `memory(1)` / `silverbullet(2)`（整数枚举）
@@ -74,12 +64,12 @@
 7. **清单/接口管理** - 服务下的清单（manifest，支持 `project / shared / system` 三层分类）及其第三方接口（endpoint）配置（**注意：`endpoint.py` 路由已下线**，业务改用 MCP `md_*` 工具）
 8. **Silverbullet 集成** - 进程内银弹笔记系统集成（HTTP + Cookie 认证 + 自动重认证 + 401/403 触发即时重认证 + gzip 压缩已禁用）
 9. **MCP 项目上下文检索** - Agent 通过 MCP JSON-RPC 2.0 协议调用，支持直接 HTTP 与 SSE 长连接两种传输模式
-10. **MCP 4 个核心工具（v3.0 重构）** - `login + md_query + md_delete + md_upsert`，与 `tools.py::MCP_TOOLS` 一致。旧 22 个业务 CRUD 工具已下线 → REST API + admin.html 接管。
+10. **MCP 3 个核心工具（v3.1 重构）** - `md_query + md_delete + md_upsert`，与 `tools.py::MCP_TOOLS` 一致。旧 22 个业务 CRUD 工具已下线 → REST API + 管理后台 接管。
 11. **MD 文件管理** - 按 `scope (project|shared|system)` 三层分类，支持 `/api/v1/files` 路由 + owner 权限判定 + scope 写权限策略
 12. **系统底层数据文件管理** - `/api/v1/system-files`（admin 专属），白名单 + JSON 解析校验 + 原子写回
 13. **关键词管理** - `/api/v1/keywords`，两级作用域（global 全局共享 + service 服务级覆盖），喂给 LLM prompt 用
 14. **LLM 管理** - `/api/v1/admin/llm/*`（admin 专属），支持 LLM 配置读/写（写回 .env + 立即生效）+ Token 用量统计 + 连通性测试
-15. **管理后台 UI** - 静态 HTML 页面 `static/admin.html`（通过 `ADMIN_UI_ENABLED` 控制启用）
+15. **管理后台 UI** - 静态 HTML 页面 `static/管理后台`（通过 `ADMIN_UI_ENABLED` 控制启用）
 16. **stdio MCP 直连（持续支持）** - `psw.mcp_stdio_server` 入口，MCP 客户端以 `type:local` 模式直接 spawn，无需 uvicorn/HTTP 桥接，零端口冲突，进程跟随客户端会话生命周期
 
 ### 1.3 技术栈（以 `pyproject.toml` 实际依赖为准）
@@ -94,8 +84,8 @@
 | Redis        | 5.0+ (client) | Token/用户缓存（可选，未配置时降级 SilverBullet 备份）   |
 | Pydantic     | 2.5+         | 数据验证              |
 | pydantic-settings | 2.1+    | 配置管理（支持 .env）    |
-| PyJWT        | 2.8+         | JWT 认证（直接用 `jwt` 包，未走 `python-jose`） |
-| bcrypt       | 4.1+         | 密码加密              |
+| PyJWT        | 2.8+         | JWT 认证（直接用 `jwt` 包，未走 `python-jose`）（v3.1 MCP 鉴权已改用 apiKey，JWT 仅保留给 管理后台 后台登录） |
+| bcrypt       | 4.1+         | 密码加密（v3.1 MCP 鉴权已改用 apiKey，bcrypt 仅保留给 管理后台 后台登录） |
 | httpx        | 0.26+        | HTTP 客户端（异步）      |
 | **langchain-core** | **0.3+** | **v3.0 新增**：LLM 抽象层（BaseChatModel） |
 | **langchain-anthropic** | **0.2+** | **v3.0 新增**：ChatAnthropic 适配 |
@@ -124,16 +114,15 @@ psw/
 ├── docker-compose.local.yml# 本地开发配置（Redis + Silverbullet）
 ├── .env                    # 本地环境变量（不提交）
 ├── static/                 # 静态资源（管理后台 UI）
-│   └── admin.html
+│   └── 管理后台
 ├── src/
 │   └── psw/                # 主包（PyPI 名称：psw）
 │       ├── __init__.py
 │       ├── main.py                 # FastAPI 应用入口（实际执行入口）
 │       ├── config.py               # pydantic-settings 配置
-│       ├── auth/                   # 认证鉴权
+│       ├── auth/                   # 认证鉴权（apiKey header）
 │       │   ├── __init__.py
-│       │   ├── jwt_handler.py      # JWT 编解码（直接用 PyJWT）
-│       │   └── dependencies.py     # 依赖注入：get_current_user / get_current_superuser
+│       │   └── dependencies.py     # 依赖注入：get_current_user / get_current_superuser（apiKey 校验）
 │       ├── cache/                  # 多后端缓存层
 │       │   ├── __init__.py
 │       │   ├── redis_cache.py      # Redis 后端 + CacheManager 统一门面
@@ -157,7 +146,7 @@ psw/
 │       ├── routers/                # FastAPI 路由（v3.0 共 12 个）
 │       │   ├── __init__.py         # 总挂载（`/api/v1` 前缀）
 │       │   ├── admin.py            # 超管路由（CRUD 用户）
-│       │   ├── auth.py             # 认证路由（login/logout/me/change-password）
+│       │   ├── auth.py             # 认证路由（login/logout/me）
 │       │   ├── project.py          # 项目组路由
 │       │   ├── service.py          # 服务路由 + 服务内文件操作（`/services/{id}/files`）
 │       │   ├── manifest.py         # 清单路由（v3.0 新增 file_type 字段）
@@ -187,7 +176,7 @@ psw/
 │       └── mcp/                    # **v3.0 取代原 project_context/**：MCP 协议层 + 接口能力模块
 │           ├── __init__.py         # re-export context_router / MCP_TOOLS / call_tool / LLMClient 等
 │           ├── server.py           # MCP 2024-11-05 协议层：JSON-RPC 2.0 + SSE + 鉴权注入 + TTL/限流（server version 3.0.0）
-│           ├── tools.py            # 工具注册 + 分发器（**v3.0：仅 4 个工具**）
+│           ├── tools.py            # 工具注册 + 分发器（**v3.1：仅 3 个工具**）
 │           ├── llm_controller.py   # v3.0 新增：统一 LLM 客户端（LangChain 抽象 + Token 计量）
 │           ├── llm.py              # 兼容层（re-export llm_controller）
 │           ├── keywords.py         # v3.0 新增：关键词管理（global/service 两级作用域）
@@ -213,7 +202,7 @@ psw/
 │   └── test_md_service/            # **v3.0 新增**：路径解析单元测试
 ├── pytest.ini             # asyncio_mode=auto
 ├── run_tests.py           # 测试便利脚本
-├── MCP_API_DOCS.md        # MCP 工具详细说明（v3.0 重写：4 个工具 + mcp/ 结构）
+├── MCP_API_DOCS.md        # MCP 工具详细说明（v3.1 重写：3 个工具 + mcp/ 结构）
 └── PSW_DESIGN.md          # 本文档
 ```
 
@@ -301,7 +290,7 @@ IP 过滤中间件（拒非法地区 IP，豁免 /health, /docs, /redoc, /openap
 路由处理函数
    │
    ▼
-JWT 鉴权（get_current_user → 验证 Token + Redis/SB 中 Token 仍有效 + 用户 is_active）
+apiKey 鉴权（get_current_user → 验证 apiKey + 用户 is_active）
    │
    ▼
 业务服务（Service 层）
@@ -355,7 +344,7 @@ HTTP 响应（JSON / SSE 流）
 | -------------------- | ---------- | --------------------------- | ---- |
 | `id`                 | Optional[int] | 主键（自增）                     | 否    |
 | `account`            | str        | 登录账号（唯一）                    | 是    |
-| `password`           | str        | bcrypt 哈希后的密码（≤255 字符）       | 是    |
+| `api_key`            | str        | apiKey 鉴权令牌（≥16 字符，admin 后台可改） | 是    |
 | `username`           | Optional[str] | 用户名/昵称（≤128 字符）           | 否    |
 | `is_superuser`       | bool       | 是否超管（默认 False）              | 是    |
 | `is_active`          | bool       | 是否启用（默认 True）               | 是    |
@@ -363,6 +352,7 @@ HTTP 响应（JSON / SSE 流）
 | `updated_at`         | Optional[datetime] | 更新时间（UTC）               | 否    |
 
 > **v2.1.1 清理**：移除了 `must_change_password` 与 `password_changed_at` 字段（v2.1.0 中保留但业务未消费）。`User.from_dict` 仍能解析历史 JSON 中的遗留字段（静默忽略），保证旧数据兼容。
+> **v3.1 变更**：`password` 字段替换为 `api_key` 字段（≥16 字符），bcrypt 哈希改为明文 apiKey 存储。
 
 #### 3.2.2 Project
 
@@ -500,12 +490,12 @@ HTTP 响应（JSON / SSE 流）
 ### 3.3 初始化数据
 
 - 应用启动时通过 `lifespan` 钩子：
-  1. 验证 `SECRET_KEY` 强度（拒绝弱密码、< 32 字符告警）
+  1. 验证 `PSW_ADMIN_API_KEY` 强度（拒绝弱密码、< 16 字符告警）
   2. **强依赖检查**：调用 `SilverbulletService.ping()`，失败则 `sys.exit(1)`
-  3. 读取 `users.json`（或初始化为空），若超管账号 `admin` 不存在则创建（密码取自 `ADMIN_PASSWORD` 环境变量）
+  3. 读取 `users.json`（或初始化为空），若超管账号 `admin` 不存在则创建（api_key 取自 `PSW_ADMIN_API_KEY` 环境变量）
   4. 初始化缓存后端（Redis 优先，失败则 SilverBullet，再失败则无缓存）
   5. 注册 MCP SSE 会话清理后台任务（`mcp.server.start_background_tasks()`）
-- **默认超管密码**：`ADMIN_PASSWORD` 环境变量（默认 `QCsszvgMVDubCz7s`）
+- **默认超管 apiKey**：`PSW_ADMIN_API_KEY` 环境变量
 
 ---
 
@@ -583,15 +573,14 @@ CacheManager.initialize()
 
 | 方法   | 路径                       | 认证 | 状态码 | 说明                          |
 | ---- | ------------------------ | -- | --- | --------------------------- |
-| POST | `/api/v1/auth/login`     | 无  | 200 | 登录，写入缓存 token+user（响应含 user 字段） |
+| POST | `/api/v1/auth/login`     | 无  | 200 | 仅 管理后台 后台登录，apiKey 验证 |
 | POST | `/api/v1/auth/logout`    | 必选 | 200 | 登出，删除缓存 token+user         |
 | GET  | `/api/v1/auth/me`        | 必选 | 200 | 获取当前用户信息 |
-| POST | `/api/v1/auth/change-password` | 必选 | 200 | 修改密码，**复用 `validate_password_strength` 统一强度校验** |
 
 **登录请求体**：
 
 ```json
-{ "account": "string", "password": "string" }
+{ "account": "string", "api_key": "string" }
 ```
 
 **登录响应**：
@@ -604,11 +593,7 @@ CacheManager.initialize()
 }
 ```
 
-**修改密码请求体**：
-
-```json
-{ "old_password": "string", "new_password": "string (8-64 字符，需满足密码强度)" }
-```
+> **v3.1 变更**：`change-password` 接口已删除（apiKey 体系下不再需要密码变更）。登录接口保留但仅用于 管理后台 后台管理。
 
 ### 5.3 超管接口
 
@@ -793,7 +778,6 @@ CacheManager.initialize()
 | `/psw-data/manifests.json` | manifest | 清单定义 |
 | `/psw-data/documents.json` | document | 文档元数据 |
 | `/psw-data/document_contents.json` | document | 文档内容 |
-| `/.psw-cache/tokens.json` | auth | 鉴权 Token |
 | `/.psw-cache/users.json` | auth | 用户缓存 |
 
 | 方法   | 路径                          | 认证 | 说明                                       |
@@ -834,23 +818,22 @@ CacheManager.initialize()
 - 清理任务：`mcp.server.start_background_tasks()` 每分钟检查过期会话
 
 **鉴权机制**：
-- 工具可声明 `token` 参数；MCP 客户端可通过 `Authorization: Bearer <token>` Header 自动注入（`_inject_auth_token` 支持单条 + 批量）
+- 工具可声明 `api_key` 参数；MCP 客户端可通过 `apiKey: <key>` Header 自动注入（`_inject_auth_token` 支持单条 + 批量）
 - **需要鉴权的工具**（`AUTH_REQUIRED_TOOLS`）：`md_query`, `md_delete`, `md_upsert`
 
-#### 5.14.3 工具清单（v3.0：4 个）
+#### 5.14.3 工具清单（v3.1：3 个）
 
-> 工具顺序与 `src/psw/mcp/tools.py::MCP_TOOLS` 注册顺序一致，共 **4 个**。
+> 工具顺序与 `src/psw/mcp/tools.py::MCP_TOOLS` 注册顺序一致，共 **3 个**。
 
-| 分类 | 工具名 | 需要 token | 关键参数 |
+| 分类 | 工具名 | 需要 api_key | 关键参数 |
 |------|--------|----------|----------|
-| 认证 | `login` | 否 | `account`, `password` |
 | MD | `md_query` | 是 | `path`, `title?`, `tags?`, `source_path?`, `threshold=0.90` |
 | MD | `md_delete` | 是 | `path`, `source_path` |
 | MD | `md_upsert` | 是 | `path`, `title`, `content`, `tags?`, `source_path?`, `threshold=0.90` |
 
 **详细工具说明见 `MCP_API_DOCS.md`**。
 
-**v3.0 重大变更**：v2.1.x 文档描述 28 个工具（v2.1.2 修正 24→28），实际 v3.0 **精简为 4 个**。旧 22 个工具（项目/服务/清单/文档 CRUD + 搜索 + Silverbullet + call_llm）已下线 → 这些能力在 REST API + admin.html 中仍然可用。
+**v3.1 重大变更**：v3.0 文档描述 4 个工具（`login + md_query + md_delete + md_upsert`），v3.1 **精简为 3 个**（删除 `login`）。鉴权改为 apiKey header 方式，不再需要登录接口。
 
 #### 5.14.4 stdio 直连模式（持续支持）
 
@@ -863,13 +846,13 @@ CacheManager.initialize()
 | 维度 | HTTP | stdio |
 |---|---|---|
 | 启动入口 | `uvicorn psw.main:app` | `python -m psw.mcp_stdio_server` |
-| 启动耗时 | 2-5s（lifespan 跑 SB ping/admin 创建/缓存初始化） | < 0.5s（仅 SECRET_KEY 校验） |
+| 启动耗时 | 2-5s（lifespan 跑 SB ping/admin 创建/缓存初始化） | < 0.5s（仅 apiKey 校验） |
 | lifespan | 执行（强依赖 SB） | **不执行**（stdio server 独立启动路径） |
 | Schema 强制校验 | 路由层无 | **MCP SDK 1.27 在 `call_tool` 入口强制**（required 字段缺失 `InvalidParams` 拒绝） |
-| Token 传递 | Header 优先 | 仅 `arguments.token` |
+| Token 传递 | Header 优先 | 仅 `arguments.api_key` |
 | 进程跟随 | Docker / 进程管理器 | MCP 客户端会话生命周期（spawn → SIGTERM） |
 | 业务代码 | 共享 `tools.py::call_tool` | 同 |
-| 工具集 | 4 个 | **同一 4 个**（直接复用 `MCP_TOOLS`） |
+| 工具集 | 3 个 | **同一 3 个**（直接复用 `MCP_TOOLS`） |
 
 **MCP 客户端配置示例**（以 `~/.config/opencode/opencode.jsonc` 为参考）：
 
@@ -1013,7 +996,7 @@ CMD ["uvicorn", "psw.main:app", "--host", "0.0.0.0", "--port", "8000", "--app-di
 | Redis 密码    | （无）            | `Lt7PH1Y4dQCKnicQEa`（明文硬编码）                    |
 | 节点约束        | `node.hostname == 20-31-2-77` | 一致                                              |
 | 资源限制        | 1 CPU / 1G 内存  | 一致                                              |
-| `SECRET_KEY` 默认 | `your-secret-key-change-in-production` | `your-secret-key-change-in-production-please` |
+| `PSW_ADMIN_API_KEY` 默认 | `your-admin-api-key-change-in-production` | `your-admin-api-key-change-in-production-please` |
 
 ### 7.2 本地开发部署
 
@@ -1027,12 +1010,7 @@ CMD ["uvicorn", "psw.main:app", "--host", "0.0.0.0", "--port", "8000", "--app-di
 | 变量名 | 必填 | 默认值 | 描述 |
 | ----- | ---- | ----- | ---- |
 | `REDIS_URL` | 否 | （空） | Redis 连接 URL（可选，配置后启用 Redis 缓存） |
-| `SECRET_KEY` | 是 | （无） | JWT 密钥（启动时强制校验，弱密码/缺失会 `sys.exit(1)`） |
-| `ALGORITHM` | 否 | `HS256` | JWT 算法 |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | 否 | `1440` | Token 过期时间（24h） |
-| `ADMIN_ACCOUNT` | 否 | `admin` | 默认超管账号 |
-| `ADMIN_PASSWORD` | 否 | `QCsszvgMVDubCz7s` | 默认超管密码 |
-| `ADMIN_USERNAME` | 否 | `系统管理员` | 默认超管用户名 |
+| `PSW_ADMIN_API_KEY` | 是 | （无） | 服务端管理 apiKey（首次启动写入 admin 用户，也用于 管理后台 后台登录） |
 | `ROOT_PATH` | 否 | （空） | FastAPI 反向代理路径前缀 |
 | `DEBUG` | 否 | `false` | 调试模式（仅影响日志） |
 | `ADMIN_UI_ENABLED` | 否 | `true` | 是否启用管理后台静态 UI |
@@ -1091,23 +1069,22 @@ docker service logs apps_psw_psw
 
 ### 8.1 认证
 
-- 使用 JWT (JSON Web Token)，算法 HS256
-- Token 有效期：24 小时（默认）
-- 密码使用 `bcrypt`（`bcrypt.hashpw` / `bcrypt.checkpw`）直接加密
-- Token 与用户信息写入多后端缓存（Redis 优先，SilverBullet 备份）
-- **v3.0 `py sub`：JWT `sub` claim 必须为字符串（PyJWT 严格校验），`str(id)` 后 `_verify_token` 再 `int()` 转换**
+- MCP 工具使用 apiKey header 鉴权（`apiKey: <key>`），不再使用 JWT
+- 管理后台（管理后台）仍使用 JWT（PyJWT HS256）+ bcrypt 鉴权，供运维/管理员使用
+- 密码使用 `bcrypt`（`bcrypt.hashpw` / `bcrypt.checkpw`）直接加密（仅 管理后台 后台）
+- Token 与用户信息写入多后端缓存（Redis 优先，SilverBullet 备份）（仅 管理后台 后台）
 
-### 8.2 密码强度校验
+### 8.2 apiKey 生成与校验
 
-`UserService.validate_password_strength` 实现：
+`UserService` 提供 apiKey 相关方法：
 
-- 至少 8 个字符
-- 不在常见弱密码列表（16 个）
-- 必须包含至少两种：大写字母、小写字母、数字、特殊字符
+- `generate_api_key()`：使用 `secrets.token_urlsafe(32)` 生成 43 字符强随机 key
+- `authenticate_by_api_key(api_key)`：查找 apiKey 对应用户并校验 `is_active`
+- `regenerate_api_key(user_id)`：为用户重新生成 apiKey（旧 key 立即失效）
 
 **触发位置**：
-- `UserService.create_user` 创建用户时
-- `routers/auth.py` `change_password` 路由（v2.1.1 统一）
+- `auth/dependencies.py` `get_current_user` 从 header 提取 apiKey 并校验
+- `routers/auth.py` `login` 接口验证 apiKey（仅 管理后台 后台登录）
 
 ### 8.3 权限控制
 
@@ -1227,13 +1204,12 @@ MCP 工具返回的错误格式（**v3.0+ 与 MCP 2024-11-05 协议规范对齐*
 
 1. Uvicorn 加载 `psw.main:app`（`--app-dir src`）
 2. FastAPI 应用启动时执行 `lifespan` 事件：
-   1. `settings.validate_secret_key()` — 缺失/弱密钥则 `sys.exit(1)`
-   2. `_check_silverbullet_connection()` — Silverbullet HTTP `.ping` 不可达则 `sys.exit(1)`
-   3. 读取 `users.json`，超管账号不存在则创建（`UserService.create_user`）
-   4. `get_cache_manager().initialize()` — Redis 优先，失败降级为 SilverBullet 备份
-   5. `mcp.server.start_background_tasks()` — 注册 SSE 会话清理后台任务
-3. 注册 CORS、IP 过滤、请求日志中间件 + 全局异常处理器
-4. 挂载 `routers`（`/api/v1` 前缀，12 个模块）与 `context_router`（`/api/v1/context` 前缀）
+   1. `_check_silverbullet_connection()` — Silverbullet HTTP `.ping` 不可达则 `sys.exit(1)`
+   2. 读取 `users.json`，超管账号不存在则创建：若 `PSW_ADMIN_API_KEY` 已设置则使用之，否则自动生成并打印 warning
+   3. `get_cache_manager().initialize()` — Redis 优先，失败降级为 SilverBullet 备份
+   4. `mcp.server.start_background_tasks()` — 注册 SSE 会话清理后台任务
+3. 注册 CORS、IP 过滤（由 `IP_FILTER_ENABLED` 开关）、请求日志中间件 + 全局异常处理器
+4. 挂载 `routers`（`/api/v1` 前缀，11 个业务模块 + 1 个 LLM admin 共享 `/admin` 前缀）与 `context_router`（`/api/v1/context` 前缀）
 5. 可选挂载 `/static` 管理后台（`ADMIN_UI_ENABLED=true` 时）
 6. 注册根路径 `/health` 端点
 
@@ -1242,43 +1218,39 @@ MCP 工具返回的错误格式（**v3.0+ 与 MCP 2024-11-05 协议规范对齐*
 1. MCP 客户端 spawn `python -m psw.mcp_stdio_server`
 2. stdio server 启动：
    1. 加载 `.env`（pydantic-settings）
-   2. `settings.validate_secret_key()` — 弱值/缺失立即 `sys.exit(1)`
-   3. 进入 `stdio_server()` 阻塞循环（**不跑 lifespan**，**不连 SB**，**不初始化缓存**）
+   2. 进入 `stdio_server()` 阻塞循环（**不跑 lifespan**，**不连 SB**，**不初始化缓存**）
 3. MCP 客户端通过 stdin 发 JSON-RPC：initialize → tools/list → tools/call
 4. 业务调用走 `tools.call_tool()` → 懒加载 Silverbullet（首次调用时连）
 5. MCP 客户端退出 → 发 SIGTERM → server 捕获信号 → sys.exit(0)
 
-### 10.3 认证流程
+### 10.3 认证流程（v3.1 apiKey 鉴权）
 
-1. 用户调用 `POST /api/v1/auth/login`，提交账号密码
-2. `UserService.authenticate()` 验证账号密码
-3. `jwt_handler.create_access_token()` 生成 JWT Token（payload 含 `sub`=str(user_id)、`account`、`exp`）
-4. `CacheManager.set_token()` 写入 token 缓存
-5. `CacheManager.set_user()` 写入用户信息缓存
-6. 返回 `{access_token, token_type: "bearer", user: {...}}`
+1. 管理后台 后台输入 apiKey，调用 `POST /api/v1/auth/login`，提交 `{api_key: "<key>"}`
+2. `UserService.authenticate_by_api_key()` 查找 apiKey 对应用户
+3. 校验 `is_active` 状态
+4. 返回 `{valid: true, user: {id, account, api_key, username, is_superuser, is_active}}`
+5. 后续请求客户端直接携带 `apiKey: <key>` header，无需 session token
 
-### 10.4 鉴权流程
+### 10.4 鉴权流程（v3.1 apiKey 鉴权）
 
-1. 客户端请求携带 `Authorization: Bearer <token>`
-2. `dependencies.get_current_user()` 解析 Bearer Token
-3. `jwt_handler.verify_token()` 解码并验证签名/过期
-4. `CacheManager.get_token(user_id)` 验证 Token 仍有效（防止登出后 Token 仍可用）
-5. 优先用缓存的 user dict（login 时已 set_user），避免每次请求都 read users.json
-6. 检查 `is_active` 状态
-7. 返回 `User` 对象
+1. 客户端请求携带 `apiKey: <key>` header
+2. `dependencies.get_current_user()` 通过 `APIKeyHeader(name="apiKey")` 提取 apiKey
+3. `UserService.authenticate_by_api_key(api_key)` 查找用户（无 JWT、无 token 缓存）
+4. 检查 `is_active` 状态
+5. 返回 `User` 对象
 
 ### 10.5 MCP 鉴权流程
 
 **HTTP 模式**：
-1. 客户端发 `POST /api/v1/context/mcp` 带 `Authorization: Bearer <token>`
-2. `_inject_auth_token()` 把 token 自动注入到 `tools/call.arguments.token`（单条 + 批量）
-3. `tools/call` handler 调 `_require_user(token)` → `_verify_token_and_get_user(token)` (async)
-4. 校验 JWT + 查 UserRepository + 校验 is_active
+1. 客户端发 `POST /api/v1/context/mcp` 带 `apiKey: <key>`
+2. `_inject_auth_token()` 把 api_key 自动注入到 `tools/call.arguments.api_key`（单条 + 批量）
+3. `tools/call` handler 调 `_require_user(api_key)` → `_verify_api_key_and_get_user(api_key)` (async)
+4. 校验 apiKey + 查 UserRepository + 校验 is_active
 5. 返回 `User` 对象（或 raise `ValueError` → handler 转 `{"error": "..."}` JSON）
 
 **stdio 模式**：
-1. 客户端发 `tools/call` 带 `arguments.token`
-2. MCP SDK 1.27 在 schema 校验入口强制 `token` 必填（未带直接 `InvalidParams`）
+1. 客户端发 `tools/call` 带 `arguments.api_key`
+2. MCP SDK 1.27 在 schema 校验入口强制 `api_key` 必填（未带直接 `InvalidParams`）
 3. 业务层同上
 
 ### 10.6 仓库模式
@@ -1298,9 +1270,9 @@ MCP 工具返回的错误格式（**v3.0+ 与 MCP 2024-11-05 协议规范对齐*
 
 ### 10.8 缓存使用
 
-- **读取**：`get_token(user_id)` / `get_user(user_id)` 先从缓存读取，miss 时返回 `None`
-- **写入**：登录时写入 token 和 user 缓存
-- **删除**：登出时主动删除对应缓存
+- **读取**：`get_user(user_id)` 先从缓存读取，miss 时返回 `None`
+- **写入**：鉴权通过后写入 user 缓存
+- **删除**：用户停用时主动删除对应缓存
 - **业务数据缓存**：`SilverbulletRepository` 自带内存缓存（5 分钟 TTL），无需外部缓存
 
 ### 10.9 LLM 调用流程（v3.0 LangChain 抽象）
@@ -1385,7 +1357,7 @@ MCP 工具返回的错误格式（**v3.0+ 与 MCP 2024-11-05 协议规范对齐*
 | `test_mcp_v3/test_md_delete_upsert_integration.py` | MD delete + upsert 端到端（创建/合并/重建/删除/auto-create） |
 | `test_md_matcher/test_matcher.py` | 标题相似度（Jaccard + Levenshtein）+ 标签相似度（Jaccard）+ 组合相似度 + `match_in_manifest` / `match_all_in_manifest` |
 | `test_md_service/test_path_parser.py` | `parse_md_path` 各种边界（首尾斜杠 / 多级 / 空 / 中文 / 截断） |
-| `test_mcp_stdio_server/test_stdio_server.py` | **持续支持**：stdio server 端到端（import 无副作用、handler 返回 4 工具、spawn 后 list_tools=4、login JWT 链路、缺 token 协议层拒绝、login+token 调 md_query 成功、SIGTERM 优雅退出、弱 SECRET_KEY 拒绝） |
+| `test_mcp_stdio_server/test_stdio_server.py` | **持续支持**：stdio server 端到端（import 无副作用、handler 返回 3 工具、spawn 后 list_tools=3、apiKey 链路调 md_query 成功、缺 api_key 协议层拒绝、SIGTERM 优雅退出） |
 
 ### 12.3 测试基础设施
 
@@ -1441,12 +1413,12 @@ MCP 工具返回的错误格式（**v3.0+ 与 MCP 2024-11-05 协议规范对齐*
 | 1 | 存储后端 | PostgreSQL 15 + SQLAlchemy ORM | SilverBullet JSON 文件 | v2.1.0 重构后保持 |
 | 2 | 启动依赖 | 数据库连接即可启动 | Silverbullet HTTP **必须可达**（否则进程退出） | 保持 |
 | 3 | `must_change_password` | 鉴权依赖中检查 | v2.1.1 字段从 User 模型移除 | ✅ 已修复 |
-| 4 | `change-password` 强度校验 | 复用 `validate_password_strength` | v2.1.1 路由改用统一校验 | ✅ 已修复 |
+| 4 | ~~`change-password` 强度校验~~ | ~~复用 `validate_password_strength`~~ | v3.1 已删除该接口（apiKey 体系无密码） | ✅ 已修复 |
 | 5 | 缓存键 | 7 类（token/user/project/service/manifest/document/content） | 仅 token + user | 保持 |
 | 6 | 缓存空值防护 | 缓存 NULL 防穿透 | **未实现** | 保持 |
-| 7 | MCP 工具数 | v2.1.2 修正 28 | **v3.0 精简到 4** | ✅ 已重构 |
+| 7 | MCP 工具数 | v2.1.2 修正 28 | **v3.1 精简到 3** | ✅ 已重构 |
 | 8 | MCP 目录 | `project_context/` | `mcp/` + `mcp/md/` | ✅ v3.0 重命名 |
-| 9 | 旧 22 业务 CRUD 工具 | `tools.py` 中实现 | **v3.0 已下线** → REST API + admin.html 接管 | ✅ 业务迁移 |
+| 9 | 旧 22 业务 CRUD 工具 | `tools.py` 中实现 | **v3.0 已下线** → REST API + 管理后台 接管 | ✅ 业务迁移 |
 | 10 | 全局 `/api/v1/silverbullet/*` | v2.1.x 描述"已弃用且未挂载" | **v3.0 实际仍挂载**（`routers/__init__.py:7,23`） | ⚠️ 文档需更新 |
 | 11 | `endpoint.py` 路由 | `manifest/{id}/endpoints` + `endpoints/{id}/call` | **v3.0 已删除** → 业务改用 MCP `md_*` | ✅ 路由迁移 |
 | 12 | IP 过滤豁免 | `/health`、`/api/v1/context/health` 等 | 未豁免 `/api/v1/context/mcp` 等 | ⚠️ 保持 |
@@ -1463,7 +1435,7 @@ MCP 工具返回的错误格式（**v3.0+ 与 MCP 2024-11-05 协议规范对齐*
 | 18 | `abilities` 字段 | 模型层定义但业务层未消费 | 保持 |
 | 19 | `repositories/` 循环依赖 | `repositories.py` 顶层 import `SilverbulletService` | ✅ v2.1.1 已修复（`TYPE_CHECKING` + lazy import） |
 | 20 | **Silverbullet gzip 压缩** | 服务端不解压导致 Markdown 二进制损坏 | ✅ **v3.0 已修复**（移除 gzip，直接明文 PUT） |
-| 21 | **`config.py` 错误信息 print 到 stdout** | `validate_secret_key` 失败时 `print(...)` 默认 stdout，stdio 模式下污染 JSON-RPC 流 | 保持（建议未来改为 `print(..., file=sys.stderr)`） |
+| 21 | ~~`config.py` 错误信息 print 到 stdout~~ | ~~`validate_secret_key` 失败时 `print(...)` 默认 stdout~~ | ✅ **v3.1 已彻底移除**（apiKey 体系无 SECRET_KEY，该函数已删除） |
 | 22 | **`shared/` 目录** | 设计文档描述存在 | ✅ **v3.0 已删除**（迁入 `core/`） |
 | 23 | **`utils/sanitizer.py`** | 设计文档描述存在 | ✅ **v3.0 已删除**（迁入 `core/sanitizers.py`） |
 | 24 | **`auth_storage_silverbullet.py`** | 设计文档描述存在 | ✅ v2.1.1 已删除 |
@@ -1475,7 +1447,7 @@ MCP 工具返回的错误格式（**v3.0+ 与 MCP 2024-11-05 协议规范对齐*
 | - | - | ---- |
 | 26 | `tests/` 目录为空 | ✅ v2.1.1 起落地，v3.0 持续扩展 |
 | 27 | `pytest.ini` / `run_tests.py` | ✅ v2.1.1 起已创建 |
-| 28 | `static/admin.html` 描述缺失 | 实际存在，44KB 静态页面 |
+| 28 | `static/管理后台` 描述缺失 | 实际存在，44KB 静态页面 |
 | 29 | `repositories/__init__.py` 注释 | 与实际一致 |
 | 30 | **MCP 服务端协议版本 v3.0** | `SERVER_VERSION = "3.0.0"`，旧文档未明确（v2.1.x 描述为 v2.1.2） |
 
@@ -1576,7 +1548,7 @@ MCP 工具返回的错误格式（**v3.0+ 与 MCP 2024-11-05 协议规范对齐*
 | 缓存        | `src/psw/cache/` (2 个文件 + `__init__.py`)            |
 | 认证        | `src/psw/auth/` (2 个文件 + `__init__.py`)            |
 | MCP（5 个 + 4 子模块） | `src/psw/mcp/` (4 个文件 + `mcp/md/` 4 个) + `mcp_stdio_server.py` |
-| 管理后台      | `static/admin.html`                              |
+| 管理后台      | `static/管理后台`                              |
 | 部署        | `Dockerfile`, `docker-compose.yml`, `docker-compose.local.yml` |
 | 配置        | `pyproject.toml`, `requirements.txt`, `.env`        |
 

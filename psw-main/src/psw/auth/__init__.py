@@ -1,9 +1,7 @@
-from psw.auth.jwt_handler import create_access_token, verify_token
-from psw.auth.dependencies import get_current_user, get_current_superuser
+from psw.auth.dependencies import api_key_header, get_current_user, get_current_superuser
 
 __all__ = [
-    "create_access_token",
-    "verify_token",
+    "api_key_header",
     "get_current_user",
     "get_current_superuser",
 ]

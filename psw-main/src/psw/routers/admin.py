@@ -28,7 +28,6 @@ async def create_user(
     try:
         user = await service.create_user(
             account=user_data.account,
-            password=user_data.password,
             username=user_data.username,
             is_superuser=user_data.is_superuser or False,
         )
@@ -74,3 +73,15 @@ async def delete_user(
     service = UserService()
     if not await service.delete_user(user_id):
         raise NotFoundError("User", str(user_id))
+
+
+@router.post("/users/{user_id}/regenerate-api-key")
+async def regenerate_api_key(
+    user_id: int,
+    current_user: User = Depends(get_current_superuser)
+):
+    service = UserService()
+    new_key = await service.regenerate_api_key(user_id)
+    if new_key is None:
+        raise NotFoundError("User", str(user_id))
+    return {"api_key": new_key}

@@ -5,49 +5,13 @@ User Service using SilverBullet Repository
 替代原有的 SQLAlchemy-based UserService。
 """
 
-import re
+import secrets
 import logging
 from typing import Optional, List
-import bcrypt
 from psw.repositories.repositories import UserRepository
 from psw.models.silverbullet_models import User
 
 logger = logging.getLogger(__name__)
-
-WEAK_PASSWORDS = {
-    "password", "12345678", "123456789", "1234567890",
-    "qwerty123", "abc12345", "password1", "iloveyou",
-    "admin123", "admin888", "11111111", "00000000",
-    "qwertyui", "asdfghjk", "12341234", "12121212",
-}
-
-
-def validate_password_strength(password: str) -> None:
-    """
-    校验密码强度，不满足则抛 ValueError。
-
-    规则：
-    - 至少 8 个字符
-    - 不能是常见弱密码
-    - 必须包含至少两种：大写字母、小写字母、数字、特殊字符
-    """
-    if len(password) < 8:
-        raise ValueError("Password must be at least 8 characters")
-
-    if password.lower() in WEAK_PASSWORDS:
-        raise ValueError("Password is too common, please choose a stronger one")
-
-    categories = [
-        bool(re.search(r'[a-z]', password)),
-        bool(re.search(r'[A-Z]', password)),
-        bool(re.search(r'\d', password)),
-        bool(re.search(r'[^a-zA-Z0-9]', password)),
-    ]
-    if sum(categories) < 2:
-        raise ValueError(
-            "Password must contain at least two of: uppercase letters, "
-            "lowercase letters, digits, special characters"
-        )
 
 
 class UserService:
@@ -67,14 +31,9 @@ class UserService:
         self.repo = UserRepository()
 
     @staticmethod
-    def hash_password(password: str) -> str:
-        """哈希密码"""
-        return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-
-    @staticmethod
-    def verify_password(password: str, hashed: str) -> bool:
-        """验证密码"""
-        return bcrypt.checkpw(password.encode(), hashed.encode())
+    def generate_api_key() -> str:
+        """生成强随机 API Key（43 字符）"""
+        return secrets.token_urlsafe(32)
 
     async def get_user_by_id(self, user_id: int) -> Optional[User]:
         """
@@ -119,7 +78,7 @@ class UserService:
     async def create_user(
         self,
         account: str,
-        password: str,
+        api_key: Optional[str] = None,
         username: Optional[str] = None,
         is_superuser: bool = False
     ) -> User:
@@ -128,22 +87,19 @@ class UserService:
 
         Args:
             account: 用户账号
-            password: 明文密码（会自动哈希）
+            api_key: API Key（不传则自动生成）
             username: 显示名称
             is_superuser: 是否为超级管理员
 
         Returns:
             创建的 User 对象
-
-        Raises:
-            ValueError: 密码不满足强度要求
         """
-        validate_password_strength(password)
+        if api_key is None:
+            api_key = self.generate_api_key()
 
-        hashed_password = self.hash_password(password)
         user_data = {
             "account": account,
-            "password": hashed_password,
+            "api_key": api_key,
             "username": username,
             "is_superuser": is_superuser,
             "is_active": True,
@@ -162,10 +118,6 @@ class UserService:
         Returns:
             更新后的 User 对象，未找到则返回 None
         """
-        # 如果更新密码，需要哈希
-        if "password" in kwargs:
-            kwargs["password"] = self.hash_password(kwargs["password"])
-
         record = await self.repo.update(user_id, **kwargs)
         return User.from_dict(record) if record else None
 
@@ -181,22 +133,37 @@ class UserService:
         """
         return await self.repo.delete(user_id)
 
-    async def authenticate(self, account: str, password: str) -> Optional[User]:
+    async def authenticate_by_api_key(self, api_key: str) -> Optional[User]:
         """
-        验证用户登录
+        通过 API Key 验证用户
 
         Args:
-            account: 用户账号
-            password: 明文密码
+            api_key: API Key
 
         Returns:
             验证成功返回 User 对象，失败返回 None
         """
-        user = await self.get_user_by_account(account)
-        if not user:
+        if not api_key:
             return None
-        if not self.verify_password(password, user.password):
+        user = await self.repo.get_by_api_key(api_key)
+        if not user:
             return None
         if not user.is_active:
             return None
         return user
+
+    async def regenerate_api_key(self, user_id: int) -> Optional[str]:
+        """
+        为用户重新生成 API Key
+
+        Args:
+            user_id: 用户ID
+
+        Returns:
+            新的 API Key，未找到用户则返回 None
+        """
+        new_api_key = self.generate_api_key()
+        user = await self.update_user(user_id, api_key=new_api_key)
+        if user is None:
+            return None
+        return new_api_key
